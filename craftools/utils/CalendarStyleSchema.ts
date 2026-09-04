@@ -34,6 +34,8 @@
 
 import type { Section, Field } from '../types/PropertySchema';
 import { I18n } from '../settings/Translations.js';
+import { PropertyRenderer } from './PropertyRenderer.js';
+import { renderMonthColorPaletteField } from './CalendarMonthColorsField.js';
 import './CalendarStyleSchema_Translations.js';
 
 const s = (key: string): string => I18n.t('calendarStyle.' + key);
@@ -101,7 +103,6 @@ export function cardStyleSection(): Section {
       ...radiusFields('card'),
       { type: 'divider', key: 'card-spacing-divider', label: s('sectionGap'), i18nKey: 'calendarStyle.sectionGap', icon: 'height' },
       { type: 'number', key: 'sectionGap', label: s('sectionGap'), i18nKey: 'calendarStyle.sectionGap', min: 0, max: 60, unit: 'px' },
-      { type: 'number', key: 'cardPadding', label: s('cardPadding'), i18nKey: 'calendarStyle.cardPadding', min: 0, max: 60, unit: 'px' },
     ],
   };
 }
@@ -119,6 +120,7 @@ export function monthBarSection(): Section {
       { type: 'divider', key: 'monthBar-split-divider', label: s('splitMonthYear'), i18nKey: 'calendarStyle.splitMonthYear', icon: 'swap_horiz' },
       { type: 'toggle', key: 'monthBarSplitMonthYear', label: s('splitMonthYear'), i18nKey: 'calendarStyle.splitMonthYear' },
       ...radiusFields('monthBar'),
+      { type: 'number', key: 'monthBarPadding', label: s('sectionPadding'), i18nKey: 'calendarStyle.sectionPadding', min: 0, max: 40, unit: 'px' },
     ],
   };
 }
@@ -141,6 +143,8 @@ export function dayHeaderSection(): Section {
       { type: 'color-picker', key: 'dayHeaderLetterBg', label: s('letterBackground'), i18nKey: 'calendarStyle.letterBackground', defaultSolid: '#ffffff' },
       { type: 'number', key: 'dayHeaderLetterSize', label: s('letterSize'), i18nKey: 'calendarStyle.letterSize', min: 8, max: 80, unit: 'px' },
       ...radiusFields('dayHeaderLetter'),
+      { type: 'divider', key: 'dayHeader-padding-divider', label: s('sectionPadding'), i18nKey: 'calendarStyle.sectionPadding', icon: 'padding' },
+      { type: 'number', key: 'dayHeaderPadding', label: s('sectionPadding'), i18nKey: 'calendarStyle.sectionPadding', min: 0, max: 40, unit: 'px' },
     ],
   };
 }
@@ -157,6 +161,7 @@ export function daysTableSection(): Section {
       { type: 'color', key: 'daysTableSundayColor', label: s('sundayHolidayColor'), i18nKey: 'calendarStyle.sundayHolidayColor' },
       { type: 'number', key: 'daysTableRowGap', label: s('rowGap'), i18nKey: 'calendarStyle.rowGap', min: 0, max: 40, unit: 'px' },
       { type: 'number', key: 'daysTableColGap', label: s('colGap'), i18nKey: 'calendarStyle.colGap', min: 0, max: 40, unit: 'px' },
+      { type: 'number', key: 'daysTablePadding', label: s('sectionPadding'), i18nKey: 'calendarStyle.sectionPadding', min: 0, max: 40, unit: 'px' },
       { type: 'divider', key: 'daysTable-cell-divider', label: s('cellStyle'), i18nKey: 'calendarStyle.cellStyle', icon: 'grid_on' },
       { type: 'toggle', key: 'daysTableCellStyleEnabled', label: s('cellStyle'), i18nKey: 'calendarStyle.cellStyle' },
       { type: 'color-picker', key: 'daysTableCellBg', label: s('background'), i18nKey: 'calendarStyle.background', defaultSolid: '#ffffff' },
@@ -234,10 +239,18 @@ export function calendarStyleSections(): Section[] {
  * every surface that renders those 5 sections, so a future consumer of just
  * calendarStyleSections() doesn't silently gain a tab it never asked for.
  *
- * `cardPadding` also appears in cardStyleSection() above -- the ONE field
- * here that isn't a multi-target quick pick, just the same single canonical
- * key surfaced in both tabs for convenience (inner card padding is common
- * enough to want quick access to, but has nowhere else to "fan out" into).
+ * `quickPadding` is NOT a whole-card padding -- it fans out to the 3
+ * content-bearing sections' OWN independent padding (monthBarPadding/
+ * dayHeaderPadding/daysTablePadding, each also editable on its own in the
+ * matching detailed section), matching every other quick field's
+ * "several canonical keys at once" shape.
+ *
+ * "Uma cor por mês" (quickColorPerMonth/quickColorPerMonthList) is a
+ * variant of "Cor do Calendário": when its toggle is on, CalendarRenderer.ts
+ * cycles through the chosen colour list by calendar month number instead of
+ * using `quickColor`'s single flat value for the SAME 3 targets (month-bar
+ * background, holiday colour in the days grid, holiday-box text colour) --
+ * see CalendarTheme.monthColorsEnabled/monthColors's own doc comment.
  */
 export function quickStyleSection(): Section {
   return {
@@ -246,9 +259,24 @@ export function quickStyleSection(): Section {
     icon: 'auto_awesome',
     fields: [
       { type: 'color', key: 'quickColor',      label: s('quickColor'),      i18nKey: 'calendarStyle.quickColor' },
+      { type: 'toggle', key: 'quickColorPerMonth', label: s('quickColorPerMonth'), i18nKey: 'calendarStyle.quickColorPerMonth' },
+      {
+        type: 'custom', key: 'quickColorPerMonthList',
+        hidden: (el) => {
+          const v = PropertyRenderer._readState(el).quickColorPerMonth;
+          return !(v === true || v === 'true');
+        },
+        render: (el, onChange) => renderMonthColorPaletteField(
+          () => {
+            const v = PropertyRenderer._readState(el).quickColorPerMonthList;
+            return Array.isArray(v) ? v as string[] : [];
+          },
+          (colors) => onChange(colors),
+        ),
+      },
       { type: 'color', key: 'quickBg',         label: s('quickBg'),         i18nKey: 'calendarStyle.quickBg' },
       { type: 'color', key: 'quickTextColor',  label: s('quickTextColor'),  i18nKey: 'calendarStyle.quickTextColor' },
-      { type: 'number', key: 'cardPadding', label: s('cardPadding'), i18nKey: 'calendarStyle.cardPadding', min: 0, max: 60, unit: 'px' },
+      { type: 'number', key: 'quickPadding', label: s('quickPadding'), i18nKey: 'calendarStyle.quickPadding', min: 0, max: 40, unit: 'px' },
       { type: 'divider', key: 'quickstyle-typography-divider', label: s('quickTypographyDivider'), i18nKey: 'calendarStyle.quickTypographyDivider', icon: 'text_fields' },
       { type: 'font-select', key: 'quickFont', label: s('font'), i18nKey: 'calendarStyle.font' },
       { type: 'slider', key: 'quickTitleFontSize',       label: s('quickTitleFontSize'),       i18nKey: 'calendarStyle.quickTitleFontSize',       min: 2, max: 30, step: 0.5 },

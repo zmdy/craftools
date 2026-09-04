@@ -5,6 +5,7 @@ import { zIndexSection } from '../../utils/CommonSchema';
 import { calendarStyleSections, quickStyleSection } from '../../utils/CalendarStyleSchema';
 import { CALENDAR_THEME_KEY_PATHS, QUICK_STYLE_TARGETS, getThemePath, applyCalendarStyleChange, deriveQuickStyleState } from '../../utils/CalendarThemeKeyPaths';
 import { normalizeValue } from '../../utils/ColorPickerUI.js';
+import { SnapEngine, type CraftoolsSnapTarget } from '../../utils/SnapEngine.js';
 import { CalendarRenderer, type CalendarTheme, type CalendarOptions } from '../../utils/CalendarRenderer';
 import { AppSettings } from '../../utils/AppSettings.js';
 import type { PropertySchema } from '../../types/PropertySchema';
@@ -400,17 +401,39 @@ export class MiniCalendarTool extends BaseTool {
   private static readonly HIGHLIGHT_COLOR_KEYS = new Set(['highlightBg', 'highlightTextColor', 'highlightBorderColor']);
 
   protected static _applyProperty(element: HTMLElement, key: string, value: unknown): void {
+    // "Align on page" / "Bloquear" (pageAlignSection(), auto-injected by
+    // BaseTool._withPageAlign() for every tool that doesn't opt out) are
+    // normally handled by BaseTool's OWN default _applyProperty() -- but
+    // this override REPLACES that default entirely rather than falling
+    // through to it, so neither ever ran here: clicking an align-on-page
+    // button (or the Lock toggle in that same accordion) silently did
+    // nothing. Handled explicitly here, first, mirroring BaseTool.ts's own
+    // implementation exactly (same SnapEngine.align() call / _applyLocked()
+    // helper, inherited and still usable via `this` since this class
+    // extends BaseTool).
+    if (this._applyLocked(element, key, value)) return;
+    if (key === 'pageAlign') {
+      SnapEngine.align(element as unknown as CraftoolsSnapTarget, value as string);
+      PropertyRenderer.applyChange(element, key, value);
+      return;
+    }
+
     PropertyRenderer.applyChange(element, key, value);
     const e = element as HTMLElement & { _craftoolsMeta?: MiniCalendarMeta };
     if (e._craftoolsMeta) {
       const themePath = CALENDAR_THEME_KEY_PATHS[key];
       const isQuickStyleKey = key in QUICK_STYLE_TARGETS;
-      // 'cardPadding' is the one field surfaced in BOTH quickStyleSection()
-      // and cardStyleSection() as the exact same canonical key (not a
-      // fan-out -- see quickStyleSection()'s doc comment) -- editing it from
-      // either tab still needs the OTHER tab's own copy of the field to
-      // refresh, same as a quick key's cascade below.
-      const needsPanelRefresh = isQuickStyleKey || key === 'cardPadding';
+      // 'quickColorPerMonth' isn't a QUICK_STYLE_TARGETS fan-out key (it's a
+      // plain single-path canonical key -- see CalendarThemeKeyPaths.ts), so
+      // it wouldn't normally need this refresh -- EXCEPT the palette editor
+      // field right below it (quickColorPerMonthList) has a `hidden`
+      // condition keyed off THIS field's own value (see quickStyleSection()
+      // in CalendarStyleSchema.ts), and PropertyRenderer._renderField() only
+      // ever re-evaluates a field's `hidden` when that field itself gets
+      // re-rendered -- toggling this switch alone would otherwise leave the
+      // palette editor permanently hidden/shown from whatever it was at
+      // panel-open time.
+      const needsPanelRefresh = isQuickStyleKey || key === 'quickColorPerMonth';
       if (key === 'monthYear') {
         // "YYYY-MM" from the native <input type="month"> -- split back into
         // the two separate numbers _buildCard()/CalendarRenderer still want.
@@ -427,23 +450,21 @@ export class MiniCalendarTool extends BaseTool {
         (e._craftoolsMeta as unknown as Record<string, unknown>).theme = theme;
         if (needsPanelRefresh) {
           // A quick-style key fans out to SEVERAL canonical theme keys at
-          // once (QUICK_STYLE_TARGETS); 'cardPadding' fans out to nothing but
-          // is duplicated verbatim in a second section (see above). Either
-          // way, the PropertyRenderer.applyChange() at the top of this method
-          // only ever wrote the ONE key the field itself reported into
-          // dataset.ctState -- every OTHER affected field (a cascaded key's
-          // own section, or cardPadding's other copy) would stay stuck
-          // showing its OLD value otherwise: _syncFromDOM()'s "only fill
-          // genuinely missing keys" guard never revisits an already-primed
-          // key, even though `theme` above (and therefore the canvas card
-          // _regenerate() rebuilds right after this) is already fully
-          // correct. Batch every affected key's new value into
-          // dataset.ctState in one write, then manually re-render this same
-          // panel right now -- same "a change here needs OTHER fields to
-          // refresh immediately" pattern VariableContentTool.ts's own
-          // _applyProperty() already uses for its 'useLettering' toggle.
-          // Safe to call re-entrantly (PropertyRenderer.render() is
-          // explicitly documented safe to call repeatedly).
+          // once (QUICK_STYLE_TARGETS). The PropertyRenderer.applyChange()
+          // at the top of this method only ever wrote the ONE key the field
+          // itself reported into dataset.ctState -- every OTHER cascaded
+          // key's own section would stay stuck showing its OLD value
+          // otherwise: _syncFromDOM()'s "only fill genuinely missing keys"
+          // guard never revisits an already-primed key, even though `theme`
+          // above (and therefore the canvas card _regenerate() rebuilds
+          // right after this) is already fully correct. Batch every
+          // affected key's new value into dataset.ctState in one write,
+          // then manually re-render this same panel right now -- same "a
+          // change here needs OTHER fields to refresh immediately" pattern
+          // VariableContentTool.ts's own _applyProperty() already uses for
+          // its 'useLettering' toggle. Safe to call re-entrantly
+          // (PropertyRenderer.render() is explicitly documented safe to
+          // call repeatedly).
           const st = PropertyRenderer._readState(element);
           for (const targetKey of QUICK_STYLE_TARGETS[key] ?? []) st[targetKey] = value;
           element.dataset.ctState = JSON.stringify(st);

@@ -62,6 +62,9 @@ export interface CalendarTheme {
      */
     splitMonthYear?: boolean;
     radius?: RadiusCorners;
+    /** Inner padding (px) of the title bar's own content -- 0 (default)
+     * matches the original edge-to-edge look. */
+    padding?: number;
   };
   weekHeader?: {
     bg?: string; color?: string; font?: string; fontSize?: number;
@@ -69,6 +72,9 @@ export interface CalendarTheme {
     align?: 'left' | 'center' | 'right';
     innerBorderWidth?: number; innerBorderStyle?: string; innerBorderColor?: string;
     radius?: RadiusCorners;
+    /** Inner padding (px) of the day-header row's own content -- 0 (default)
+     * matches the original edge-to-edge look. */
+    padding?: number;
     /**
      * When true, each weekday letter (D/S/T/Q/Q/S/S) paints inside its own
      * fixed-size inner box (`letterBg`/`letterRadius`/`letterSize`) instead
@@ -113,6 +119,10 @@ export interface CalendarTheme {
     otherMonthShow?: boolean;
     otherMonthColor?: string;
     otherMonthBorderWidth?: number; otherMonthBorderStyle?: string; otherMonthBorderColor?: string;
+    /** Inner padding (px) of the days grid's own content, i.e. the space
+     * between the grid's outer edge and its 7 day columns -- 0 (default)
+     * matches the original edge-to-edge look. */
+    padding?: number;
   };
   holidays?: { color?: string; font?: string; fontSize?: number; align?: 'left' | 'center' | 'right'; bg?: string; radius?: RadiusCorners };
   moonPhases?: { color?: string; font?: string; fontSize?: number; bg?: string; radius?: RadiusCorners };
@@ -135,15 +145,22 @@ export interface CalendarTheme {
    */
   sectionGap?: number;
   /**
-   * Inner padding (px) of the card's own content, i.e. the space between
-   * `.cal-month-card`'s outer edge (border/background) and everything
-   * painted inside it (title bar, week header, days grid, ...) -- 0
-   * (default) matches the original edge-to-edge look. Uniform on all 4
-   * sides; unlike sectionGap (which only separates sections FROM each
-   * other), this also pulls the FIRST/LAST section in from the card's own
-   * outer edge.
+   * "Uma cor por mês" (quickStyleSection()'s "Cor do Calendário" toggle):
+   * when `monthColorsEnabled` is true and `monthColors` has at least one
+   * entry, buildCardHtml() below picks `monthColors[(month - 1) %
+   * monthColors.length]` and uses IT (instead of the theme's own static
+   * titleBar.bg/dayNumbers.sundayColor/holidays.color) for month bar
+   * background, holiday colour in the days grid, and holiday-box text
+   * colour -- the exact same 3 targets "Cor do Calendário" already
+   * controls, just cycling through a palette by calendar month number
+   * (January always gets `monthColors[0]`, and so on) instead of one flat
+   * value. `month` is always passed into buildCardHtml()/buildCardElement()
+   * already, so every existing caller (CalendarTool.ts's multi-slot sheets,
+   * MiniCalendarTool.ts's multi-month cards, VariableEngine.ts's
+   * miniCalendar format) gets this for free with no changes of their own.
    */
-  cardPadding?: number;
+  monthColorsEnabled?: boolean;
+  monthColors?: string[];
 }
 
 export interface CalendarOptions {
@@ -194,13 +211,21 @@ export class CalendarRenderer {
       return {
           titleBar: {
               bg: '#e11d2e', color: '#ffffff', font: 'DM Sans', fontWeight: 700, fontSize: 7,
-              align: 'center', splitMonthYear: false, radius: {},
+              // padding defaults to 2 (not 0, unlike weekHeader/dayNumbers
+              // below) -- the title bar always had a small hardcoded
+              // `padding:2px 6px` before this field existed; keeping a
+              // non-zero default here means every EXISTING saved calendar
+              // (whose theme has no titleBar.padding of its own, so
+              // mergeTheme() falls back to this default) still shows text
+              // pulled in from the bar's edge instead of suddenly sitting
+              // flush against it.
+              align: 'center', splitMonthYear: false, radius: {}, padding: 2,
           },
           weekHeader: {
               bg: '#1a1a1a', color: '#ffffff', font: 'DM Sans', fontSize: 5, align: 'center',
               innerBorderWidth: 0, innerBorderStyle: 'solid', innerBorderColor: '#ffffff',
               radius: {}, letterShape: false, letterBg: '#ffffff',
-              letterRadius: { tl: 999, tr: 999, br: 999, bl: 999 }, letterSize: 18,
+              letterRadius: { tl: 999, tr: 999, br: 999, bl: 999 }, letterSize: 18, padding: 0,
           },
           dayNumbers: {
               color: '#1a1a1a', sundayColor: '#e11d2e', font: 'DM Sans', fontSize: 5.5, rowGap: 0, colGap: 0, align: 'center',
@@ -208,6 +233,7 @@ export class CalendarRenderer {
               innerBorderWidth: 0, innerBorderStyle: 'solid', innerBorderColor: '#cccccc', radius: {},
               otherMonthShow: false, otherMonthColor: '#c0c0c0',
               otherMonthBorderWidth: 0, otherMonthBorderStyle: 'solid', otherMonthBorderColor: '#e0e0e0',
+              padding: 0,
           },
           holidays: { color: '#e11d2e', font: 'DM Sans', fontSize: 3.2, align: 'center', bg: '', radius: {} },
           moonPhases: { color: '#1a1a1a', font: 'DM Sans', fontSize: 3.2, bg: '', radius: {} },
@@ -216,7 +242,8 @@ export class CalendarRenderer {
           cardRadius: {},
           weekendBg: '',
           sectionGap: 0,
-          cardPadding: 0,
+          monthColorsEnabled: false,
+          monthColors: [],
       };
   }
 
@@ -238,13 +265,29 @@ export class CalendarRenderer {
           cardRadius: { ...base.cardRadius, ...(theme.cardRadius || {}) },
           weekendBg: theme.weekendBg || base.weekendBg,
           sectionGap: typeof theme.sectionGap === 'number' ? theme.sectionGap : base.sectionGap,
-          cardPadding: typeof theme.cardPadding === 'number' ? theme.cardPadding : base.cardPadding,
+          monthColorsEnabled: theme.monthColorsEnabled ?? base.monthColorsEnabled,
+          monthColors: theme.monthColors ?? base.monthColors,
       } as Required<CalendarTheme>;
   }
 
   static buildCardHtml(year: number, month: number, options: CalendarOptions = {}): string {
       const model = options.model === 'completo' ? 'completo' : 'simples';
       const t = this.mergeTheme(options.theme) as any;
+
+      // "Uma cor por mês" (CalendarTheme.monthColorsEnabled/monthColors,
+      // see their own doc comment) -- overrides the SAME 3 targets "Cor do
+      // Calendário" (quickColor) already controls, cycled by calendar month
+      // number instead of one flat value. Mutating `t` here (a fresh object
+      // from mergeTheme() above, never the caller's own theme) is safe and
+      // means every one of THIS card's downstream reads of these 3 fields
+      // (below, and the day-loop's isSunday/isHoliday branch further down)
+      // automatically picks up the cycled colour with no other changes.
+      if (t.monthColorsEnabled && Array.isArray(t.monthColors) && t.monthColors.length > 0) {
+          const cycled = t.monthColors[(month - 1) % t.monthColors.length];
+          t.titleBar = { ...t.titleBar, bg: cycled };
+          t.dayNumbers = { ...t.dayNumbers, sundayColor: cycled };
+          t.holidays = { ...t.holidays, color: cycled };
+      }
 
       // Resolve gradient-capable fields (see CalendarTheme's own doc comment)
       // to real CSS once, up front -- idempotent for plain hex strings
@@ -384,7 +427,7 @@ export class CalendarRenderer {
       }
 
       const daysGridHtml = parts.days ? `
-          <div class="cal-days-grid" style="display:grid; grid-template-columns:repeat(7, 1fr); font-family:'${this._esc(t.dayNumbers.font)}', sans-serif; font-size:${t.dayNumbers.fontSize}pt; line-height:1.25; flex:1; row-gap:${t.dayNumbers.rowGap || 0}px; column-gap:${t.dayNumbers.colGap || 0}px;">
+          <div class="cal-days-grid" style="display:grid; grid-template-columns:repeat(7, 1fr); font-family:'${this._esc(t.dayNumbers.font)}', sans-serif; font-size:${t.dayNumbers.fontSize}pt; line-height:1.25; flex:1; row-gap:${t.dayNumbers.rowGap || 0}px; column-gap:${t.dayNumbers.colGap || 0}px; padding:${t.dayNumbers.padding || 0}px; box-sizing:border-box;">
               ${cells}
           </div>
       ` : '';
@@ -414,7 +457,7 @@ export class CalendarRenderer {
           : `${MONTH_NAMES_PT[month - 1]} ${year}`;
 
       const titleBarHtml = parts.header ? `
-              <div class="cal-title-bar" style="background:${this._esc(titleBarBg)}; color:${this._esc(t.titleBar.color)}; font-family:'${this._esc(t.titleBar.font)}', sans-serif; font-weight:${t.titleBar.fontWeight}; font-size:${t.titleBar.fontSize}pt; text-align:${this._esc(t.titleBar.align || 'center')}; padding:2px 6px; letter-spacing:0.3px; box-sizing:border-box; ${this._radiusCss(t.titleBar.radius)}">
+              <div class="cal-title-bar" style="background:${this._esc(titleBarBg)}; color:${this._esc(t.titleBar.color)}; font-family:'${this._esc(t.titleBar.font)}', sans-serif; font-weight:${t.titleBar.fontWeight}; font-size:${t.titleBar.fontSize}pt; text-align:${this._esc(t.titleBar.align || 'center')}; padding:${t.titleBar.padding ?? 2}px; letter-spacing:0.3px; box-sizing:border-box; ${this._radiusCss(t.titleBar.radius)}">
                   ${titleBarInner}
               </div>` : '';
 
@@ -431,7 +474,7 @@ export class CalendarRenderer {
           : '';
 
       const weekHeaderHtml = parts.week ? `
-              <div class="cal-week-header" style="display:flex; background:${this._esc(weekHeaderBgResolved)}; color:${this._esc(t.weekHeader.color)}; font-family:'${this._esc(t.weekHeader.font)}', sans-serif; font-size:${t.weekHeader.fontSize}pt; box-sizing:border-box; ${this._radiusCss(t.weekHeader.radius)}">
+              <div class="cal-week-header" style="display:flex; background:${this._esc(weekHeaderBgResolved)}; color:${this._esc(t.weekHeader.color)}; font-family:'${this._esc(t.weekHeader.font)}', sans-serif; font-size:${t.weekHeader.fontSize}pt; box-sizing:border-box; padding:${t.weekHeader.padding || 0}px; ${this._radiusCss(t.weekHeader.radius)}">
                   ${weekHeaderLetters.map((l, i) => {
                       const isLast = i === weekHeaderLetters.length - 1;
                       const border = (t.weekHeader.innerBorderWidth > 0 && !isLast)
@@ -443,7 +486,7 @@ export class CalendarRenderer {
               </div>` : '';
 
       return `
-          <div class="cal-month-card" style="width:100%; height:100%; display:flex; flex-direction:column; overflow:hidden; box-sizing:border-box; background:${this._esc(cellBgResolved)}; border:${t.cellBorder.width}px ${this._esc(t.cellBorder.style)} ${this._esc(t.cellBorder.color)}; gap:${t.sectionGap || 0}px; padding:${t.cardPadding || 0}px; ${this._radiusCss(t.cardRadius)}">
+          <div class="cal-month-card" style="width:100%; height:100%; display:flex; flex-direction:column; overflow:hidden; box-sizing:border-box; background:${this._esc(cellBgResolved)}; border:${t.cellBorder.width}px ${this._esc(t.cellBorder.style)} ${this._esc(t.cellBorder.color)}; gap:${t.sectionGap || 0}px; ${this._radiusCss(t.cardRadius)}">
               ${titleBarHtml}
               ${weekHeaderHtml}
               ${daysGridHtml}

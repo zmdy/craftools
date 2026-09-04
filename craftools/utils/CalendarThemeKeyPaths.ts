@@ -58,13 +58,15 @@ export const CALENDAR_THEME_KEY_PATHS: Record<string, readonly string[]> = {
   cardRadiusTL: ['cardRadius', 'tl'], cardRadiusTR: ['cardRadius', 'tr'],
   cardRadiusBR: ['cardRadius', 'br'], cardRadiusBL: ['cardRadius', 'bl'],
   sectionGap: ['sectionGap'],
-  cardPadding: ['cardPadding'],
+  quickColorPerMonth: ['monthColorsEnabled'],
+  quickColorPerMonthList: ['monthColors'],
 
   monthBarFont: ['titleBar', 'font'],
   monthBarFontSize: ['titleBar', 'fontSize'],
   monthBarAlign: ['titleBar', 'align'],
   monthBarTextColor: ['titleBar', 'color'],
   monthBarBg: ['titleBar', 'bg'],
+  monthBarPadding: ['titleBar', 'padding'],
   monthBarSplitMonthYear: ['titleBar', 'splitMonthYear'],
   monthBarRadiusTL: ['titleBar', 'radius', 'tl'], monthBarRadiusTR: ['titleBar', 'radius', 'tr'],
   monthBarRadiusBR: ['titleBar', 'radius', 'br'], monthBarRadiusBL: ['titleBar', 'radius', 'bl'],
@@ -84,6 +86,7 @@ export const CALENDAR_THEME_KEY_PATHS: Record<string, readonly string[]> = {
   dayHeaderLetterSize: ['weekHeader', 'letterSize'],
   dayHeaderLetterRadiusTL: ['weekHeader', 'letterRadius', 'tl'], dayHeaderLetterRadiusTR: ['weekHeader', 'letterRadius', 'tr'],
   dayHeaderLetterRadiusBR: ['weekHeader', 'letterRadius', 'br'], dayHeaderLetterRadiusBL: ['weekHeader', 'letterRadius', 'bl'],
+  dayHeaderPadding: ['weekHeader', 'padding'],
 
   daysTableFont: ['dayNumbers', 'font'],
   daysTableFontSize: ['dayNumbers', 'fontSize'],
@@ -104,6 +107,7 @@ export const CALENDAR_THEME_KEY_PATHS: Record<string, readonly string[]> = {
   daysTableBorderColor: ['dayNumbers', 'innerBorderColor'],
   daysTableRadiusTL: ['dayNumbers', 'radius', 'tl'], daysTableRadiusTR: ['dayNumbers', 'radius', 'tr'],
   daysTableRadiusBR: ['dayNumbers', 'radius', 'br'], daysTableRadiusBL: ['dayNumbers', 'radius', 'bl'],
+  daysTablePadding: ['dayNumbers', 'padding'],
   weekendBg: ['weekendBg'],
 
   holidaysFont: ['holidays', 'font'],
@@ -140,6 +144,14 @@ export const CALENDAR_THEME_KEY_PATHS: Record<string, readonly string[]> = {
  *   quickFontSize             -> every OTHER text's font size (day header +
  *                                day numbers)
  *   quickHolidayMoonFontSize -> the holidays-box and moon-phases font sizes
+ *   quickPadding              -> the INNER padding of each of the 3
+ *                                content-bearing sections (month bar, day
+ *                                header, days table) at once -- deliberately
+ *                                NOT a single whole-card padding: each
+ *                                section keeps its own independent inset,
+ *                                same as editing monthBarPadding/
+ *                                dayHeaderPadding/daysTablePadding one at a
+ *                                time in their own detailed sections would.
  *
  * Quick styles and the 5 detailed sections write through the exact SAME
  * CalendarTheme paths -- there is no separate "quick" storage and no
@@ -154,6 +166,7 @@ export const QUICK_STYLE_TARGETS: Record<string, readonly string[]> = {
   quickTitleFontSize:       ['monthBarFontSize'],
   quickFontSize:            ['dayHeaderFontSize', 'daysTableFontSize'],
   quickHolidayMoonFontSize: ['holidaysFontSize', 'moonFontSize'],
+  quickPadding:             ['monthBarPadding', 'dayHeaderPadding', 'daysTablePadding'],
 };
 
 /**

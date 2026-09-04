@@ -15,8 +15,12 @@ I18n.addTranslations('calendarStyle', {
         sectionHolidaysMoon: "Feriados e Fases da Lua",
 
         quickColor:               "Cor do Calendário",
+        quickColorPerMonth:       "Uma cor diferente para cada mês",
+        monthColorAdd:            "Adicionar cor",
+        monthColorRemove:         "Remover",
         quickBg:                  "Fundo do Calendário",
         quickTextColor:           "Cor do Texto",
+        quickPadding:             "Espaçamento interno das seções",
         quickTypographyDivider:   "Tipografia",
         quickTitleFontSize:       "Tamanho da fonte dos títulos",
         quickFontSize:            "Tamanho das fontes",
@@ -39,7 +43,7 @@ I18n.addTranslations('calendarStyle', {
         cornerBL: "Inferior esquerdo",
 
         sectionGap: "Espaçamento entre seções",
-        cardPadding: "Espaçamento interno do cartão",
+        sectionPadding: "Espaçamento interno",
 
         splitMonthYear: "Separar mês e ano nas extremidades",
 
@@ -68,8 +72,12 @@ I18n.addTranslations('calendarStyle', {
         sectionHolidaysMoon: "Holidays & Moon Phases",
 
         quickColor:               "Calendar Color",
+        quickColorPerMonth:       "A different color for each month",
+        monthColorAdd:            "Add color",
+        monthColorRemove:         "Remove",
         quickBg:                  "Calendar Background",
         quickTextColor:           "Text Color",
+        quickPadding:             "Sections inner spacing",
         quickTypographyDivider:   "Typography",
         quickTitleFontSize:       "Title font size",
         quickFontSize:            "Font sizes",
@@ -92,7 +100,7 @@ I18n.addTranslations('calendarStyle', {
         cornerBL: "Bottom left",
 
         sectionGap: "Spacing between sections",
-        cardPadding: "Card inner padding",
+        sectionPadding: "Inner spacing",
 
         splitMonthYear: "Split month and year to opposite ends",
 
@@ -121,8 +129,12 @@ I18n.addTranslations('calendarStyle', {
         sectionHolidaysMoon: "Feriados y Fases de la Luna",
 
         quickColor:               "Color del Calendario",
+        quickColorPerMonth:       "Un color diferente para cada mes",
+        monthColorAdd:            "Añadir color",
+        monthColorRemove:         "Eliminar",
         quickBg:                  "Fondo del Calendario",
         quickTextColor:           "Color del Texto",
+        quickPadding:             "Espaciado interno de las secciones",
         quickTypographyDivider:   "Tipografía",
         quickTitleFontSize:       "Tamaño de fuente de los títulos",
         quickFontSize:            "Tamaño de las fuentes",
@@ -145,7 +157,7 @@ I18n.addTranslations('calendarStyle', {
         cornerBL: "Inferior izquierda",
 
         sectionGap: "Espaciado entre secciones",
-        cardPadding: "Espaciado interno de la tarjeta",
+        sectionPadding: "Espaciado interno",
 
         splitMonthYear: "Separar mes y año en los extremos",
 
