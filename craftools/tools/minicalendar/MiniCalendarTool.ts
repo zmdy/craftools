@@ -313,7 +313,7 @@ export class MiniCalendarTool extends BaseTool {
         icon: 'calendar_month',
         defaultOpen: true,
         fields: [
-          { type: 'select', key: 'calendarType',    label: 'Calendar type',                        i18nKey: 'miniCalendarTool.calendarTypeLabel', options: CALENDAR_TYPE_OPTIONS },
+          { type: 'select', key: 'calendarType',    label: 'Calendar type',                        i18nKey: 'miniCalendarTool.calendarTypeLabel', options: CALENDAR_TYPE_OPTIONS, block: true },
           // Only meaningful (and only shown) when more than one month is on
           // screen -- with calendarType '1' there's nothing to freeze on a
           // single shared month, so the toggle would be dead UI.
@@ -321,7 +321,7 @@ export class MiniCalendarTool extends BaseTool {
             type: 'toggle', key: 'singleMonthMode', label: 'Show single month', i18nKey: 'miniCalendarTool.singleMonthMode',
             hidden: (el) => PropertyRenderer._readState(el).calendarType === '1',
           },
-          { type: 'select', key: 'displayMode',    label: 'Display',                              i18nKey: 'miniCalendarTool.displayModeLabel', options: DISPLAY_MODES },
+          { type: 'select', key: 'displayMode',    label: 'Display',                              i18nKey: 'miniCalendarTool.displayModeLabel', options: DISPLAY_MODES, block: true },
           { type: 'month',  key: 'monthYear',       label: 'Month / Year',                         i18nKey: 'miniCalendarTool.monthYearLabel' },
           { type: 'toggle', key: 'weekStartSunday', label: 'Start week on Sunday (off = Monday)',  i18nKey: 'miniCalendarTool.weekStartSunday' },
         ],
@@ -363,6 +363,7 @@ export class MiniCalendarTool extends BaseTool {
               { value: 'today', label: 'Today (automatic)', i18nKey: 'miniCalendarTool.highlightToday' },
               { value: 'fixed', label: 'Fixed day',         i18nKey: 'miniCalendarTool.highlightFixed' },
             ],
+            block: true,
           },
           {
             type: 'number', key: 'highlightDay', label: 'Day', i18nKey: 'miniCalendarTool.highlightDay', min: 1, max: 31, step: 1,
@@ -376,6 +377,7 @@ export class MiniCalendarTool extends BaseTool {
           { type: 'number', key: 'highlightBorderWidth',  label: 'Border width',  i18nKey: 'common.borderWidth',  min: 0, max: 20, unit: 'px' },
           {
             type: 'select', key: 'highlightBorderStyle', label: 'Border style', i18nKey: 'common.borderStyle',
+            block: true,
             options: [
               { value: 'solid',  label: 'Solid' },
               { value: 'dashed', label: 'Dashed' },

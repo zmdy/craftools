@@ -117,6 +117,7 @@ export const CALENDAR_THEME_KEY_PATHS: Record<string, readonly string[]> = {
   holidaysBg: ['holidays', 'bg'],
   holidaysRadiusTL: ['holidays', 'radius', 'tl'], holidaysRadiusTR: ['holidays', 'radius', 'tr'],
   holidaysRadiusBR: ['holidays', 'radius', 'br'], holidaysRadiusBL: ['holidays', 'radius', 'bl'],
+  holidaysPadding: ['holidays', 'padding'],
 
   moonFont: ['moonPhases', 'font'],
   moonFontSize: ['moonPhases', 'fontSize'],
@@ -124,6 +125,7 @@ export const CALENDAR_THEME_KEY_PATHS: Record<string, readonly string[]> = {
   moonBg: ['moonPhases', 'bg'],
   moonRadiusTL: ['moonPhases', 'radius', 'tl'], moonRadiusTR: ['moonPhases', 'radius', 'tr'],
   moonRadiusBR: ['moonPhases', 'radius', 'br'], moonRadiusBL: ['moonPhases', 'radius', 'bl'],
+  moonPadding: ['moonPhases', 'padding'],
 };
 
 /**
@@ -144,14 +146,16 @@ export const CALENDAR_THEME_KEY_PATHS: Record<string, readonly string[]> = {
  *   quickFontSize             -> every OTHER text's font size (day header +
  *                                day numbers)
  *   quickHolidayMoonFontSize -> the holidays-box and moon-phases font sizes
- *   quickPadding              -> the INNER padding of each of the 3
+ *   quickPadding              -> the INNER padding of each of the 5
  *                                content-bearing sections (month bar, day
- *                                header, days table) at once -- deliberately
- *                                NOT a single whole-card padding: each
- *                                section keeps its own independent inset,
- *                                same as editing monthBarPadding/
- *                                dayHeaderPadding/daysTablePadding one at a
- *                                time in their own detailed sections would.
+ *                                header, days table, holidays box, moon
+ *                                phases box) at once -- deliberately NOT a
+ *                                single whole-card padding: each section
+ *                                keeps its own independent inset, same as
+ *                                editing monthBarPadding/dayHeaderPadding/
+ *                                daysTablePadding/holidaysPadding/
+ *                                moonPadding one at a time in their own
+ *                                detailed sections would.
  *
  * Quick styles and the 5 detailed sections write through the exact SAME
  * CalendarTheme paths -- there is no separate "quick" storage and no
@@ -166,7 +170,7 @@ export const QUICK_STYLE_TARGETS: Record<string, readonly string[]> = {
   quickTitleFontSize:       ['monthBarFontSize'],
   quickFontSize:            ['dayHeaderFontSize', 'daysTableFontSize'],
   quickHolidayMoonFontSize: ['holidaysFontSize', 'moonFontSize'],
-  quickPadding:             ['monthBarPadding', 'dayHeaderPadding', 'daysTablePadding'],
+  quickPadding:             ['monthBarPadding', 'dayHeaderPadding', 'daysTablePadding', 'holidaysPadding', 'moonPadding'],
 };
 
 /**

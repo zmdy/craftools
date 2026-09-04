@@ -124,8 +124,12 @@ export interface CalendarTheme {
      * matches the original edge-to-edge look. */
     padding?: number;
   };
-  holidays?: { color?: string; font?: string; fontSize?: number; align?: 'left' | 'center' | 'right'; bg?: string; radius?: RadiusCorners };
-  moonPhases?: { color?: string; font?: string; fontSize?: number; bg?: string; radius?: RadiusCorners };
+  /** `padding` (0 (default) matches the original edge-to-edge look) -- see
+   * titleBar/weekHeader/dayNumbers' own `padding` fields above, extended
+   * here to cover this box too (quickPadding's fan-out -- see
+   * CalendarThemeKeyPaths.ts's QUICK_STYLE_TARGETS -- now includes it). */
+  holidays?: { color?: string; font?: string; fontSize?: number; align?: 'left' | 'center' | 'right'; bg?: string; radius?: RadiusCorners; padding?: number };
+  moonPhases?: { color?: string; font?: string; fontSize?: number; bg?: string; radius?: RadiusCorners; padding?: number };
   cellBg?: string;
   cellBorder?: { width?: number; style?: string; color?: string };
   /** Radius of the outer card (the whole `.cal-month-card` container). */
@@ -235,8 +239,11 @@ export class CalendarRenderer {
               otherMonthBorderWidth: 0, otherMonthBorderStyle: 'solid', otherMonthBorderColor: '#e0e0e0',
               padding: 0,
           },
-          holidays: { color: '#e11d2e', font: 'DM Sans', fontSize: 3.2, align: 'center', bg: '', radius: {} },
-          moonPhases: { color: '#1a1a1a', font: 'DM Sans', fontSize: 3.2, bg: '', radius: {} },
+          // padding: 2 preserves the original hardcoded `padding:1px 2px`
+          // box's visual weight as a single uniform value (see the
+          // `padding` field's own doc comment above).
+          holidays: { color: '#e11d2e', font: 'DM Sans', fontSize: 3.2, align: 'center', bg: '', radius: {}, padding: 2 },
+          moonPhases: { color: '#1a1a1a', font: 'DM Sans', fontSize: 3.2, bg: '', radius: {}, padding: 2 },
           cellBg: '#ffffff',
           cellBorder: { width: 1, style: 'dashed', color: '#cccccc' },
           cardRadius: {},
@@ -434,7 +441,7 @@ export class CalendarRenderer {
 
       const holidaysBgCss = holidaysBgResolved ? `background:${this._esc(holidaysBgResolved)};` : '';
       const holidaysHtml = (parts.holidaysBox && holidays.length)
-          ? `<div class="cal-holidays" style="color:${this._esc(t.holidays.color)}; font-family:'${this._esc(t.holidays.font)}', sans-serif; font-size:${t.holidays.fontSize}pt; text-align:${this._esc(t.holidays.align || 'center')}; line-height:1.3; padding:1px 2px; box-sizing:border-box; ${holidaysBgCss} ${this._radiusCss(t.holidays.radius)}">
+          ? `<div class="cal-holidays" style="color:${this._esc(t.holidays.color)}; font-family:'${this._esc(t.holidays.font)}', sans-serif; font-size:${t.holidays.fontSize}pt; text-align:${this._esc(t.holidays.align || 'center')}; line-height:1.3; padding:${t.holidays.padding ?? 2}px; box-sizing:border-box; ${holidaysBgCss} ${this._radiusCss(t.holidays.radius)}">
               ${holidays.map((h: any) => `${String(h.day).padStart(2, '0')}. ${this._esc(h.name)}`).join(' &nbsp;&nbsp; ')}
              </div>`
           : '';
@@ -445,7 +452,7 @@ export class CalendarRenderer {
           if (phases.length) {
               const moonBgCss = moonBgResolved ? `background:${this._esc(moonBgResolved)};` : '';
               moonHtml = `
-                  <div class="cal-moons" style="display:flex; justify-content:space-around; flex-wrap:wrap; color:${this._esc(t.moonPhases.color)}; font-family:'${this._esc(t.moonPhases.font)}', sans-serif; font-size:${t.moonPhases.fontSize}pt; padding:1px 2px; box-sizing:border-box; ${moonBgCss} ${this._radiusCss(t.moonPhases.radius)}">
+                  <div class="cal-moons" style="display:flex; justify-content:space-around; flex-wrap:wrap; color:${this._esc(t.moonPhases.color)}; font-family:'${this._esc(t.moonPhases.font)}', sans-serif; font-size:${t.moonPhases.fontSize}pt; padding:${t.moonPhases.padding ?? 2}px; box-sizing:border-box; ${moonBgCss} ${this._radiusCss(t.moonPhases.radius)}">
                       ${phases.map((p: any) => `<span style="white-space:nowrap;">${MOON_SYMBOLS[p.phase] || ''} ${String(p.day).padStart(2, '0')} <span style="font-size:0.8em;">${MOON_LABELS_PT[p.phase] || ''}</span></span>`).join('')}
                   </div>
               `;

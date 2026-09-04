@@ -12,7 +12,7 @@ FieldRegistry.register('select', {
         .map(o => `<option value="${o.value}">${tr(o.i18nKey, o.label)}</option>`)
         .join('');
       container.innerHTML = `
-        <div class="ct-field">
+        <div class="ct-field${f.block ? ' ct-field--block' : ''}">
           ${label ? `<div class="craftools-label">${label}</div>` : ''}
           <select class="craftools-select ct-fi">${options}</select>
         </div>`;

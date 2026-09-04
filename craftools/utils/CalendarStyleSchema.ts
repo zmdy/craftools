@@ -61,7 +61,7 @@ function fontFields(prefix: string): Field[] {
 function borderFields(prefix: string): Field[] {
   return [
     { type: 'number', key: `${prefix}BorderWidth`, label: s('borderWidth'), i18nKey: 'calendarStyle.borderWidth', min: 0, max: 50, unit: 'px' },
-    { type: 'select', key: `${prefix}BorderStyle`, label: s('borderStyle'), i18nKey: 'calendarStyle.borderStyle', options: BORDER_STYLE_OPTIONS },
+    { type: 'select', key: `${prefix}BorderStyle`, label: s('borderStyle'), i18nKey: 'calendarStyle.borderStyle', options: BORDER_STYLE_OPTIONS, block: true },
     { type: 'color',  key: `${prefix}BorderColor`, label: s('borderColor'), i18nKey: 'calendarStyle.borderColor' },
   ];
 }
@@ -171,7 +171,7 @@ export function daysTableSection(): Section {
       { type: 'toggle', key: 'daysTableOtherMonthShow', label: s('otherMonthShow'), i18nKey: 'calendarStyle.otherMonthShow' },
       { type: 'color', key: 'daysTableOtherMonthColor', label: s('otherMonthColor'), i18nKey: 'calendarStyle.otherMonthColor' },
       { type: 'number', key: 'daysTableOtherMonthBorderWidth', label: s('borderWidth'), i18nKey: 'calendarStyle.borderWidth', min: 0, max: 50, unit: 'px' },
-      { type: 'select', key: 'daysTableOtherMonthBorderStyle', label: s('borderStyle'), i18nKey: 'calendarStyle.borderStyle', options: BORDER_STYLE_OPTIONS },
+      { type: 'select', key: 'daysTableOtherMonthBorderStyle', label: s('borderStyle'), i18nKey: 'calendarStyle.borderStyle', options: BORDER_STYLE_OPTIONS, block: true },
       { type: 'color', key: 'daysTableOtherMonthBorderColor', label: s('borderColor'), i18nKey: 'calendarStyle.borderColor' },
       { type: 'divider', key: 'daysTable-weekend-divider', label: s('weekendBackground'), i18nKey: 'calendarStyle.weekendBackground', icon: 'weekend' },
       { type: 'color-picker', key: 'weekendBg', label: s('weekendBackground'), i18nKey: 'calendarStyle.weekendBackground', defaultSolid: 'transparent' },
@@ -191,12 +191,14 @@ export function holidaysMoonSection(): Section {
       { type: 'color', key: 'holidaysTextColor', label: s('textColor'), i18nKey: 'calendarStyle.textColor' },
       { type: 'color-picker', key: 'holidaysBg', label: s('background'), i18nKey: 'calendarStyle.background', defaultSolid: 'transparent' },
       ...radiusFields('holidays'),
+      { type: 'number', key: 'holidaysPadding', label: s('sectionPadding'), i18nKey: 'calendarStyle.sectionPadding', min: 0, max: 40, unit: 'px' },
       { type: 'divider', key: 'moon-divider', label: s('moonPhases'), i18nKey: 'calendarStyle.moonPhases', icon: 'brightness_2' },
       { type: 'font-select', key: 'moonFont', label: s('font'), i18nKey: 'calendarStyle.font' },
       { type: 'slider', key: 'moonFontSize', label: s('fontSize'), i18nKey: 'calendarStyle.fontSize', min: 2, max: 30, step: 0.5 },
       { type: 'color', key: 'moonTextColor', label: s('textColor'), i18nKey: 'calendarStyle.textColor' },
       { type: 'color-picker', key: 'moonBg', label: s('background'), i18nKey: 'calendarStyle.background', defaultSolid: 'transparent' },
       ...radiusFields('moon'),
+      { type: 'number', key: 'moonPadding', label: s('sectionPadding'), i18nKey: 'calendarStyle.sectionPadding', min: 0, max: 40, unit: 'px' },
     ],
   };
 }

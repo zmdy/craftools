@@ -341,7 +341,7 @@ export class CalendarTool {
       <!-- Layout: native select instead of a vertical card list -- same
            convention MiniCalendarTool.ts's own "Calendar" tab already uses
            for its calendarType/displayMode pickers. -->
-      <div class="ct-field" style="margin-top:12px;">
+      <div class="ct-field ct-field--block" style="margin-top:12px;">
         <span class="craftools-label">${c('tabLayout')}</span>
         <select id="cal-layout-select" class="craftools-select">
           ${GRID_PRESETS.map(p => `

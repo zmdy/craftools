@@ -128,6 +128,16 @@ export interface SelectField extends BaseField {
   // absent or untranslated (same tr() fallback convention as BaseField's own
   // i18nKey), so existing schemas with plain literals keep working unchanged.
   options: Array<{ value: string; label: string; i18nKey?: string }>;
+  /**
+   * Renders as `.ct-field--block` (label on its own line, full-width select
+   * below -- see craftools.css's ".ct-accordion-content .ct-field.ct-field
+   * --block" rule) instead of the accordion's default label-left/select-
+   * right row. Default false (unchanged row layout) so every existing
+   * schema keeps its current look; the calendar/mini-calendar style schema
+   * (CalendarStyleSchema.ts) and MiniCalendarTool.ts's own selects opt in,
+   * matching the stacked layout font-select.field.ts already uses.
+   */
+  block?: boolean;
 }
 
 export interface AlignField extends BaseField {
