@@ -466,7 +466,17 @@ input[type="number"] { -moz-appearance:textfield; }
     position: absolute;
     inset: 0;
     pointer-events: none;
-    z-index: 3; /* Render on top of image elements (z-index: 2), but below controls */
+    /* Above .cell-overlay-layer (z-index: 4, see below) so the cell's own
+       border frame always stays visible even when an overlay image now
+       bleeds edge-to-edge over the whole card -- previously z-index: 3
+       (above image elements, below controls), which let the overlay cover
+       the border entirely since both sat at inset: 0. Still below the
+       drag handle/edit button controls (110/120). A real `border` (rather
+       than `outline`, which would dodge this z-index question entirely)
+       is kept here on purpose: html2canvas, this app's export renderer,
+       does not support the `outline` property at all, so an outline-based
+       border would simply be missing from every exported/printed page. */
+    z-index: 5;
     box-sizing: border-box;
     border-width: var(--cell-border-width, 1px);
     border-style: var(--cell-border-style, dashed);
