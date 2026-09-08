@@ -16,8 +16,8 @@
  * Split from AlbumTool.ts on purpose: AlbumTool.ts is eagerly imported by
  * Editor.ts (side-effect import, purely for ToolRegistry.register() so the
  * sidebar button/category exist) — if this whole wizard lived there too, its
- * ~800 lines (plus CellPanel.js/ApiPicker.js/CellBackground.js pulled in
- * transitively) would bloat the main bundle for every user, even those who
+ * ~800 lines (plus CellPanel.js/CellBackground.js pulled in transitively)
+ * would bloat the main bundle for every user, even those who
  * never open Album. Instead, Editor.ts's PANEL_SETUP_MAP dynamically
  * imports THIS file only when the user actually clicks the Album tool,
  * exactly like it dynamically imported AlbumTool.js before this port.

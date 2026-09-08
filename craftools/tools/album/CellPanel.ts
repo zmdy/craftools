@@ -5,7 +5,6 @@
  */
 
 import { CellBackground, type CellState } from './CellBackground.js';
-import { ApiPicker }   from './ApiPicker.js';
 import { I18n }        from '../../settings/Translations.js';
 import { ImageTool }   from '../image/ImageTool.js';
 import { renderExtractPalettePanel } from '../../utils/ImagePaletteExtractor.js';
@@ -72,11 +71,20 @@ export class CellPanel {
 
   /**
    * Renderiza os controles de célula diretamente dentro de um container do painel.
+   *
+   * `showHeader` (default true) prints the "FUNDO & OVERLAY" sub-header
+   * above the tabs -- useful for the legacy standalone `open()` fallback
+   * below (where nothing else already labels this content), but redundant
+   * -- and turned off -- when ImageTool.ts embeds this same UI inside its
+   * OWN "Fundo & Overlay da Célula" accordion (see ImageTool.ts's
+   * getPropertySchema(), which titles that accordion with the exact same
+   * `cellPanel.bgOverlayHeader` string this header would repeat).
    */
   static renderInto(
-    container: HTMLElement,
-    cellEl:    HTMLElement,
-    onChange:  (() => void) | null,
+    container:  HTMLElement,
+    cellEl:     HTMLElement,
+    onChange:   (() => void) | null,
+    showHeader: boolean = true,
   ): void {
     const state = CellBackground.getState(cellEl);
     let activeTab: ActiveTab = 'bg';
@@ -84,11 +92,12 @@ export class CellPanel {
     const render = (): void => {
       container.innerHTML = '';
 
-      // Section Header
-      const header = document.createElement('div');
-      header.style.cssText = 'padding: 10px 0 4px; font-size: 10px; font-weight: 700; color: var(--text-muted); text-transform: uppercase; border-top: 1px solid var(--border); margin-top: 5px; letter-spacing: 0.5px;';
-      header.textContent = I18n.t('cellPanel.bgOverlayHeader');
-      container.appendChild(header);
+      if (showHeader) {
+        const header = document.createElement('div');
+        header.style.cssText = 'padding: 10px 0 4px; font-size: 10px; font-weight: 700; color: var(--text-muted); text-transform: uppercase; border-top: 1px solid var(--border); margin-top: 5px; letter-spacing: 0.5px;';
+        header.textContent = I18n.t('cellPanel.bgOverlayHeader');
+        container.appendChild(header);
+      }
 
       // Tabs
       const tabs = document.createElement('div');
@@ -393,15 +402,12 @@ function renderImageMode(
   }
   wrap.appendChild(preview);
 
-  // Botões de fonte
+  // Botão de fonte -- só upload local (sem recursos de API externa).
   const sourceBtns = document.createElement('div');
   sourceBtns.style.cssText = 'display:flex; gap:6px;';
   sourceBtns.innerHTML = `
       <button id="src-upload" style="flex:1; padding:7px; border-radius:8px; border:1px solid var(--border); background:var(--bg-input); color:var(--text-secondary); cursor:pointer; font-size:11px; font-family:'DM Sans',sans-serif; display:flex; align-items:center; justify-content:center; gap:4px;">
           <span class="material-symbols-outlined" style="font-size:16px;">upload</span> ${I18n.t('cellPanel.uploadBtn')}
-      </button>
-      <button id="src-api" style="flex:1; padding:7px; border-radius:8px; border:1px solid var(--accent); background:var(--accent-subtle,#fff7ed); color:var(--accent); cursor:pointer; font-size:11px; font-family:'DM Sans',sans-serif; display:flex; align-items:center; justify-content:center; gap:4px;">
-          <span class="material-symbols-outlined" style="font-size:16px;">cloud</span> ${I18n.t('cellPanel.fromApiBtn')}
       </button>
   `;
 
@@ -431,20 +437,6 @@ function renderImageMode(
       applyImage();
     };
     reader.readAsDataURL(file);
-  });
-
-  sourceBtns.querySelector<HTMLButtonElement>('#src-api')!.addEventListener('click', async (e: Event) => {
-    e.preventDefault();
-    e.stopPropagation();
-    const route = role === 'bg' ? 'backgrounds' : 'overlays';
-    const url   = await ApiPicker.open(route);
-    if (!url) return;
-    selectedUrl = url;
-    preview.style.backgroundImage    = `url('${selectedUrl}')`;
-    preview.style.backgroundSize     = 'cover';
-    preview.style.backgroundPosition = 'center';
-    preview.innerHTML = '';
-    applyImage();
   });
 
   // ── Controles de posição (grade 3×3) ─────────────────────────────────────

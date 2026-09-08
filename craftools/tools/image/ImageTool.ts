@@ -380,7 +380,7 @@ export class ImageTool extends BaseTool {
     this._syncBackgroundState(element);
   }
 
-  static getPropertySchema(_element: HTMLElement): PropertySchema {
+  static getPropertySchema(element: HTMLElement): PropertySchema {
     const BLEND_MODES = ['normal','multiply','screen','overlay','darken','lighten','color-dodge','color-burn','hard-light','soft-light','difference','exclusion','hue','saturation','color','luminosity'];
 
     return [
@@ -517,7 +517,50 @@ export class ImageTool extends BaseTool {
       borderSection(),
       radiusSection(),
       zIndexSection(),
+      // When this image lives inside an Album/Business Card grid cell
+      // (AlbumWizard.ts/LayoutGrid.ts's `.craftools-grid-cell`), surface the
+      // cell's OWN background/overlay controls (color, gradient, or an
+      // uploaded image -- see CellPanel.ts/CellBackground.ts) as one more
+      // accordion at the bottom of this same panel, exactly like every
+      // other tool's card/cell background section. A plain (non-cell)
+      // image element has no `.craftools-grid-cell` ancestor, so this
+      // section is simply omitted for it.
+      ...(element.closest('.craftools-grid-cell') ? [{
+        section: 'Fundo & Overlay da Célula',
+        i18nKey: 'cellPanel.bgOverlayHeader',
+        icon: 'texture',
+        defaultOpen: false,
+        fields: [
+          {
+            type: 'custom' as const,
+            key: 'cellBgOverlay',
+            label: '',
+            render: (element: HTMLElement) => ImageTool._renderCellBgOverlayPanel(element),
+          },
+        ],
+      }] : []),
     ];
+  }
+
+  /**
+   * Renders CellPanel.ts's tabbed Fundo/Overlay/Borda UI for this image's
+   * enclosing grid cell into a fresh container. Dynamically imported (not a
+   * static top-of-file import) because CellPanel.ts itself imports
+   * ImageTool.ts (for the "Melhorar Qualidade" toggle it embeds in its own
+   * cell panel) -- a static import here would form a circular dependency.
+   * `showHeader: false` skips CellPanel's own internal header, since the
+   * accordion this is embedded in (see getPropertySchema() above) already
+   * titles the section with the same text.
+   */
+  private static _renderCellBgOverlayPanel(element: HTMLElement): HTMLElement {
+    const container = document.createElement('div');
+    const cellEl = element.closest<HTMLElement>('.craftools-grid-cell');
+    if (cellEl) {
+      import('../album/CellPanel.js').then(({ CellPanel }) => {
+        CellPanel.renderInto(container, cellEl, null, false);
+      });
+    }
+    return container;
   }
 
   protected static _applyProperty(element: HTMLElement, key: string, value: unknown): void {
