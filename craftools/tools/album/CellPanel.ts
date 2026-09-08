@@ -104,7 +104,7 @@ export class CellPanel {
       tabs.style.cssText = 'display:flex; border-bottom:1px solid var(--border); margin-bottom: 12px;';
 
       const tabDefs: [ActiveTab, string, string][] = [
-        ['bg',      I18n.t('pageTool.background'),  'background_2'],
+        ['bg',      I18n.t('pageTool.background'),  'background_replace'],
         ['overlay', I18n.t('cellPanel.tabOverlay'), 'layers'],
         ['border',  I18n.t('common.border'),        'border_style'],
       ];
