@@ -506,8 +506,7 @@ export class Craftools_LayoutGrid {
       let overlayLayer = document.createElement('div');
       overlayLayer.className = "cell-overlay-layer";
       overlayLayer.style.cssText = `
-          position: absolute;
-          top: ${pT}${unit}; right: ${pR}${unit}; bottom: ${pB}${unit}; left: ${pL}${unit};
+          position: absolute; inset: 0;
           z-index: 4;
           pointer-events: none;
           background-size: cover;
