@@ -6,8 +6,7 @@
 
 import { CellBackground, type CellState } from './CellBackground.js';
 import { I18n }        from '../../settings/Translations.js';
-import { ImageTool }   from '../image/ImageTool.js';
-import { renderExtractPalettePanel } from '../../utils/ImagePaletteExtractor.js';
+import { PanelUI, type TabOption } from '../../utils/PanelUI.js';
 import './CellPanel_Translations.js';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -99,35 +98,20 @@ export class CellPanel {
         container.appendChild(header);
       }
 
-      // Tabs
-      const tabs = document.createElement('div');
-      tabs.style.cssText = 'display:flex; border-bottom:1px solid var(--border); margin-bottom: 12px;';
-
-      const tabDefs: [ActiveTab, string, string][] = [
-        ['bg',      I18n.t('pageTool.background'),  'background_replace'],
-        ['overlay', I18n.t('cellPanel.tabOverlay'), 'layers'],
-        ['border',  I18n.t('common.border'),        'border_style'],
+      // Tabs -- shared PanelUI.tabBar()/bindTabBar() component (see PanelUI.ts).
+      const tabDefs: TabOption[] = [
+        { value: 'bg',      icon: 'background_replace', label: I18n.t('pageTool.background') },
+        { value: 'overlay', icon: 'layers',              label: I18n.t('cellPanel.tabOverlay') },
+        { value: 'border',  icon: 'border_style',        label: I18n.t('common.border') },
       ];
 
-      tabDefs.forEach(([id, label, icon]) => {
-        const btn = document.createElement('button');
-        btn.style.cssText = `
-            flex:1; padding:8px 2px; border:none; border-bottom:2px solid ${activeTab === id ? 'var(--accent)' : 'transparent'};
-            background:none; cursor:pointer; font-size:11px; color:${activeTab === id ? 'var(--accent)' : 'var(--text-secondary)'};
-            display:flex; flex-direction:column; align-items:center; gap:2px;
-            font-family:'DM Sans',sans-serif; font-weight:${activeTab === id ? '600' : '400'};
-            transition: all .15s;
-        `;
-        btn.innerHTML = `<span class="material-symbols-outlined" style="font-size:18px;">${icon}</span>${label}`;
-        btn.addEventListener('click', (e: Event) => {
-          e.preventDefault();
-          e.stopPropagation();
-          activeTab = id;
-          render();
-        });
-        tabs.appendChild(btn);
+      const tabsWrap = document.createElement('div');
+      tabsWrap.innerHTML = PanelUI.tabBar('cell-panel-tabs', tabDefs, activeTab);
+      container.appendChild(tabsWrap.firstElementChild!);
+      PanelUI.bindTabBar(container, 'cell-panel-tabs', (value) => {
+        activeTab = value as ActiveTab;
+        render();
       });
-      container.appendChild(tabs);
 
       const content = document.createElement('div');
       content.style.cssText = 'display: flex; flex-direction: column; gap: 10px;';
@@ -138,8 +122,6 @@ export class CellPanel {
       if      (activeTab === 'bg')      renderBgTab(content, cellEl, state, () => { triggerChange(); render(); });
       else if (activeTab === 'overlay') renderOverlayTab(content, cellEl, state, () => { triggerChange(); render(); });
       else if (activeTab === 'border')  renderBorderTab(content, cellEl);
-
-      renderCellPhotoEnhanceSection(container, cellEl);
     };
 
     render();
@@ -530,17 +512,6 @@ function renderImageMode(
     wrap.appendChild(opacWrap);
   }
 
-  // ── Extrair paleta da imagem ──────────────────────────────────────────────
-  // Same panel/module ImageTool.ts's "Paleta da Imagem" section uses --
-  // reads `selectedUrl` fresh via the getter each time it's clicked, so it
-  // always analyzes whatever photo is currently chosen (upload/API/switch),
-  // not whatever was current when this panel was first built.
-  const extractLabel = document.createElement('label');
-  extractLabel.style.cssText = 'font-size:11px; font-weight:600; color:var(--text-muted); text-transform:uppercase; letter-spacing:.5px; margin-top:4px;';
-  extractLabel.textContent = I18n.t('cellPanel.extractPalette');
-  wrap.appendChild(extractLabel);
-  wrap.appendChild(renderExtractPalettePanel(() => selectedUrl || null));
-
   container.appendChild(wrap);
 }
 
@@ -630,43 +601,6 @@ function renderBorderTab(container: HTMLElement, cellEl: HTMLElement): void {
     const el = section.querySelector<HTMLElement>(sel);
     if (el) el.addEventListener('input', update);
   });
-
-  container.appendChild(section);
-}
-
-function renderCellPhotoEnhanceSection(container: HTMLElement, cellEl: HTMLElement): void {
-  const imageEl = cellEl.querySelector<HTMLElement & { _craftoolsMeta?: Record<string, unknown> }>('craftools-element[data-craftool="image"]');
-  if (!imageEl) return;
-
-  const meta = imageEl._craftoolsMeta || {};
-  let isEnhanced = !!meta.autoEnhance;
-
-  const section = document.createElement('div');
-  section.style.cssText = 'margin-top:14px; padding-top:10px; border-top:1px dashed var(--border); display:flex; flex-direction:column; gap:6px;';
-  section.innerHTML = `
-    <div style="display:flex; justify-content:space-between; align-items:center;">
-      <span style="font-size:11px; font-weight:600; color:var(--text-secondary); display:flex; align-items:center; gap:4px;">
-        <span class="material-symbols-outlined" style="font-size:15px; color:var(--accent);">auto_fix_high</span>
-        Melhorar Qualidade da Imagem
-      </span>
-      <button type="button" class="craftools-pill enhance-cell-toggle ${isEnhanced ? 'active' : ''}" style="display:flex; align-items:center; gap:4px; font-size:10px; padding:3px 8px;">
-        ${isEnhanced ? I18n.t('albumTool.enabled') : I18n.t('albumTool.disabled')}
-      </button>
-    </div>
-    <span style="font-size:10px; color:var(--text-muted);">Aplica ajuste automático de tom e cor a esta foto da célula.</span>
-  `;
-
-  const toggleBtn = section.querySelector<HTMLButtonElement>('.enhance-cell-toggle');
-  if (toggleBtn) {
-    toggleBtn.addEventListener('click', (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      isEnhanced = !isEnhanced;
-      toggleBtn.classList.toggle('active', isEnhanced);
-      toggleBtn.textContent = isEnhanced ? I18n.t('albumTool.enabled') : I18n.t('albumTool.disabled');
-      (ImageTool as any)._applyProperty(imageEl, 'autoEnhance', isEnhanced);
-    });
-  }
 
   container.appendChild(section);
 }

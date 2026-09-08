@@ -26,6 +26,13 @@ export interface AccordionOptions {
   open?: boolean;
 }
 
+/** A single tab in PanelUI.tabBar(). */
+export interface TabOption {
+  value: string;
+  icon:  string;
+  label: string;
+}
+
 export class PanelUI {
 
   // ───────────────────────────────────────────────────────────────────────────
@@ -258,6 +265,70 @@ export class PanelUI {
             .querySelectorAll(`[data-pill-group="${groupId}"][data-value]`)
             .forEach(b => b.classList.remove('active'));
           btn.classList.add('active');
+          const value = btn.dataset.value;
+          if (value !== undefined) onChange(value);
+        });
+      });
+  }
+
+  // ───────────────────────────────────────────────────────────────────────────
+  // Tab bar
+  // ───────────────────────────────────────────────────────────────────────────
+
+  /**
+   * Horizontal icon+label tab bar with an accent underline on the active
+   * tab -- extracted out of album/CellPanel.ts's "Fundo / Overlay / Borda"
+   * switcher (the first place this look was needed) so any other multi-tab
+   * panel in the app can reuse the exact same markup instead of
+   * hand-rolling it again. Unlike pillGroup() (a single persistent value
+   * toggle), a tab bar's own content also changes per tab -- so its
+   * `onChange` callback (bound via bindTabBar()) is expected to trigger a
+   * full re-render of both the bar (to move the underline) and the tab
+   * content below it, not just restyle the buttons in place.
+   *
+   * @param groupId - Data-group identifier shared by all buttons in this bar
+   * @param tabs    - Array of { value, icon, label }
+   * @param active  - Currently active tab's value
+   */
+  static tabBar(groupId: string, tabs: TabOption[], active: string): string {
+    return `
+      <div class="ct-tab-bar" data-tab-group="${groupId}" style="display:flex; border-bottom:1px solid var(--border); margin-bottom:12px;">
+        ${tabs.map(t => `
+          <button type="button" class="ct-tab-btn${t.value === active ? ' active' : ''}"
+            data-tab-group="${groupId}" data-value="${t.value}"
+            style="flex:1; padding:8px 2px; border:none; border-bottom:2px solid ${t.value === active ? 'var(--accent)' : 'transparent'};
+              background:none; cursor:pointer; font-size:11px; color:${t.value === active ? 'var(--accent)' : 'var(--text-secondary)'};
+              display:flex; flex-direction:column; align-items:center; gap:2px;
+              font-family:'DM Sans',sans-serif; font-weight:${t.value === active ? '600' : '400'};
+              transition:all .15s;">
+            <span class="material-symbols-outlined" style="font-size:18px;">${t.icon}</span>${t.label}
+          </button>
+        `).join('')}
+      </div>
+    `;
+  }
+
+  /**
+   * Binds PanelUI.tabBar()'s click handling -- own `data-tab-group`
+   * attribute (distinct from pillGroup()'s `data-pill-group`) so a panel
+   * can host both a tabBar() and a pillGroup() side by side without their
+   * clicks colliding.
+   *
+   * @param container - Element containing the tab bar
+   * @param groupId   - Data-group identifier
+   * @param onChange  - Called with the selected tab's value
+   */
+  static bindTabBar(
+    container: HTMLElement,
+    groupId: string,
+    onChange: (value: string) => void,
+  ): void {
+    container
+      .querySelectorAll<HTMLElement>(`[data-tab-group="${groupId}"][data-value]`)
+      .forEach(btn => {
+        btn.addEventListener('click', (e: Event) => {
+          e.preventDefault();
+          e.stopPropagation();
           const value = btn.dataset.value;
           if (value !== undefined) onChange(value);
         });

@@ -495,6 +495,30 @@ export class ImageTool extends BaseTool {
           { type: 'slider', key: 'filter_opacity',    label: 'Opacity',    i18nKey: 'imageTool.opacity',    min: 0,   max: 1,   step: 0.01 },
         ],
       },
+      // When this image lives inside an Album/Business Card grid cell
+      // (AlbumWizard.ts/LayoutGrid.ts's `.craftools-grid-cell`), surface the
+      // cell's OWN background/overlay controls (color, gradient, or an
+      // uploaded image -- see CellPanel.ts/CellBackground.ts) right where
+      // this tool's own "Background" section sits below -- the cell's
+      // background is what most people actually came here to change in an
+      // Album, so it takes that prominent spot instead of being buried
+      // under Border/Radius/Z-Index at the very bottom. A plain (non-cell)
+      // image element has no `.craftools-grid-cell` ancestor, so this
+      // section is simply omitted for it.
+      ...(element.closest('.craftools-grid-cell') ? [{
+        section: 'Fundo & Overlay da Célula',
+        i18nKey: 'cellPanel.bgOverlayHeader',
+        icon: 'texture',
+        defaultOpen: false,
+        fields: [
+          {
+            type: 'custom' as const,
+            key: 'cellBgOverlay',
+            label: '',
+            render: (element: HTMLElement) => ImageTool._renderCellBgOverlayPanel(element),
+          },
+        ],
+      }] : []),
       {
         section: 'Background',
         i18nKey: 'common.background',
@@ -517,43 +541,32 @@ export class ImageTool extends BaseTool {
       borderSection(),
       radiusSection(),
       zIndexSection(),
-      // When this image lives inside an Album/Business Card grid cell
-      // (AlbumWizard.ts/LayoutGrid.ts's `.craftools-grid-cell`), surface the
-      // cell's OWN background/overlay controls (color, gradient, or an
-      // uploaded image -- see CellPanel.ts/CellBackground.ts) as one more
-      // accordion at the bottom of this same panel, exactly like every
-      // other tool's card/cell background section. A plain (non-cell)
-      // image element has no `.craftools-grid-cell` ancestor, so this
-      // section is simply omitted for it.
-      ...(element.closest('.craftools-grid-cell') ? [{
-        section: 'Fundo & Overlay da Célula',
-        i18nKey: 'cellPanel.bgOverlayHeader',
-        icon: 'texture',
-        defaultOpen: false,
-        fields: [
-          {
-            type: 'custom' as const,
-            key: 'cellBgOverlay',
-            label: '',
-            render: (element: HTMLElement) => ImageTool._renderCellBgOverlayPanel(element),
-          },
-        ],
-      }] : []),
     ];
   }
 
   /**
    * Renders CellPanel.ts's tabbed Fundo/Overlay/Borda UI for this image's
    * enclosing grid cell into a fresh container. Dynamically imported (not a
-   * static top-of-file import) because CellPanel.ts itself imports
-   * ImageTool.ts (for the "Melhorar Qualidade" toggle it embeds in its own
-   * cell panel) -- a static import here would form a circular dependency.
+   * static top-of-file import) purely for bundle-splitting -- ImageTool.ts
+   * is a core tool loaded for every user, while CellPanel.ts/CellBackground.ts
+   * are Album-only code (same reasoning as AlbumWizard.ts's own doc comment
+   * on why IT is dynamically imported); pulling them in statically here
+   * would bundle Album-specific code into every page load, even for users
+   * who never open Album.
+   *
+   * `container` gets the standard `ct-field ct-field--block` wrapper class
+   * so this content picks up the same 10px/12px accordion padding every
+   * other field in this panel already has -- CellPanel.renderInto() itself
+   * renders edge-to-edge (it also feeds CellPanel.open()'s legacy
+   * standalone panel, which has no such wrapper of its own).
+   *
    * `showHeader: false` skips CellPanel's own internal header, since the
    * accordion this is embedded in (see getPropertySchema() above) already
    * titles the section with the same text.
    */
   private static _renderCellBgOverlayPanel(element: HTMLElement): HTMLElement {
     const container = document.createElement('div');
+    container.className = 'ct-field ct-field--block';
     const cellEl = element.closest<HTMLElement>('.craftools-grid-cell');
     if (cellEl) {
       import('../album/CellPanel.js').then(({ CellPanel }) => {
