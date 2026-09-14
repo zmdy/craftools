@@ -144,6 +144,17 @@ interface PromoSlotState {
   cellGap: number | string;
   slotLines: number | string;
   slotColumns: number | string;
+  // Turns THIS slot into a photostrip: cellLines/cellColumns subdivide a
+  // single slot into an internal grid of its own mini-slots (e.g. a
+  // vertical strip of 3 photos), same fields GridTemplateSlot already
+  // supports and LayoutGrid.ts's _isStripeSlot()/_buildStripeContainer()
+  // already render correctly -- built-in kits like "Kit 20fts." already
+  // use this on their "strip1" slot, this UI just never exposed it.
+  // 0/0 (default) = a plain single-photo slot, same as slotLines/
+  // slotColumns' own "0 = no subdivision" convention.
+  cellLines: number | string;
+  cellColumns: number | string;
+  cellSpacing: number | string;
 }
 
 // Ad hoc global set elsewhere in the app (Settings.js / index.html inline
@@ -195,7 +206,7 @@ export class GeneratorTool {
 
     // Promo Kit state -- cellPadding also as MarginObj
     let promoSlots: PromoSlotState[] = [
-      { cellWidth: 80, cellHeight: 105, cellCount: 2, cellPadding: { top: 3, right: 3, bottom: 20, left: 3 }, cellGap: 2, slotLines: 0, slotColumns: 0 },
+      { cellWidth: 80, cellHeight: 105, cellCount: 2, cellPadding: { top: 3, right: 3, bottom: 20, left: 3 }, cellGap: 2, slotLines: 0, slotColumns: 0, cellLines: 0, cellColumns: 0, cellSpacing: 0 },
     ];
 
     // Merge standard sizes with active config sizes
@@ -224,6 +235,9 @@ export class GeneratorTool {
           cellGap:     s.cellGap ?? 0,
           slotLines:   s.slotLines ?? 0,
           slotColumns: s.slotColumns ?? 0,
+          cellLines:   s.cellLines ?? 0,
+          cellColumns: s.cellColumns ?? 0,
+          cellSpacing: s.cellSpacing ?? 0,
           cellPadding: parseMarginStr(s.cellPadding),
         }));
         cfg = {
@@ -298,6 +312,12 @@ export class GeneratorTool {
           cellGap:     parseFloat(String(s.cellGap))    || 0,
           ...(s.slotLines   ? { slotLines:   parseInt(String(s.slotLines), 10)   } : {}),
           ...(s.slotColumns ? { slotColumns: parseInt(String(s.slotColumns), 10) } : {}),
+          // Photostrip subdivision for THIS slot -- see PromoSlotState's own
+          // doc comment. Only included when actually set, same "0 = omit"
+          // convention slotLines/slotColumns already use above.
+          ...(s.cellLines   ? { cellLines:   parseInt(String(s.cellLines), 10)   } : {}),
+          ...(s.cellColumns ? { cellColumns: parseInt(String(s.cellColumns), 10) } : {}),
+          ...(s.cellSpacing ? { cellSpacing: parseFloat(String(s.cellSpacing))    } : {}),
         }));
         return {
           ...base,
@@ -557,6 +577,24 @@ export class GeneratorTool {
                   value="${slot.slotColumns || 0}" min="0" max="20" step="1" style="width:100%; padding:4px; margin-top:2px;" title="0 = sem subdivisão">
               </div>
             </div>
+            <label style="font-size:10px; color:var(--text-muted); display:block; margin-top:6px; margin-bottom:3px;">${g('slotStripLabel')}</label>
+            <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:6px;">
+              <div>
+                <label style="font-size:10px; color:var(--text-muted);">${g('stripLines')}</label>
+                <input type="number" class="craftools-input slot-field" data-slot="${i}" data-field="cellLines"
+                  value="${slot.cellLines || 0}" min="0" max="20" step="1" style="width:100%; padding:4px; margin-top:2px;" title="0 = sem tirinha">
+              </div>
+              <div>
+                <label style="font-size:10px; color:var(--text-muted);">${g('stripCols')}</label>
+                <input type="number" class="craftools-input slot-field" data-slot="${i}" data-field="cellColumns"
+                  value="${slot.cellColumns || 0}" min="0" max="20" step="1" style="width:100%; padding:4px; margin-top:2px;" title="0 = sem tirinha">
+              </div>
+              <div>
+                <label style="font-size:10px; color:var(--text-muted);">${g('stripSpacing')}</label>
+                <input type="number" class="craftools-input slot-field" data-slot="${i}" data-field="cellSpacing"
+                  value="${slot.cellSpacing || 0}" min="0" max="30" step="0.5" style="width:100%; padding:4px; margin-top:2px;">
+              </div>
+            </div>
             ${slotMarginGroup(i, g('slotPaddingLabel'), slot.cellPadding)}
           </div>
         `).join('');
@@ -813,7 +851,7 @@ export class GeneratorTool {
       if (addSlotBtn) {
         addSlotBtn.addEventListener('click', () => {
           if (promoSlots.length >= MAX_PROMO_SLOTS) return;
-          promoSlots.push({ cellWidth: 60, cellHeight: 85, cellCount: 1, cellPadding: { top: 3, right: 3, bottom: 20, left: 3 }, cellGap: 2, slotLines: 0, slotColumns: 0 });
+          promoSlots.push({ cellWidth: 60, cellHeight: 85, cellCount: 1, cellPadding: { top: 3, right: 3, bottom: 20, left: 3 }, cellGap: 2, slotLines: 0, slotColumns: 0, cellLines: 0, cellColumns: 0, cellSpacing: 0 });
           renderPanel();
         });
       }
@@ -865,7 +903,7 @@ export class GeneratorTool {
           name       = '';
           layoutType = 'grid';
           cfg        = { cellWidth: 60, cellHeight: 85, cellGap: 2, cellPadding: { top: 3, right: 3, bottom: 20, left: 3 }, pageMargin: { top: 5, right: 5, bottom: 5, left: 5 }, cellLines: 0, cellColumns: 0, autoCenter: false };
-          promoSlots = [{ cellWidth: 80, cellHeight: 105, cellCount: 2, cellPadding: { top: 3, right: 3, bottom: 20, left: 3 }, cellGap: 2, slotLines: 0, slotColumns: 0 }];
+          promoSlots = [{ cellWidth: 80, cellHeight: 105, cellCount: 2, cellPadding: { top: 3, right: 3, bottom: 20, left: 3 }, cellGap: 2, slotLines: 0, slotColumns: 0, cellLines: 0, cellColumns: 0, cellSpacing: 0 }];
           renderPanel();
         });
       }
