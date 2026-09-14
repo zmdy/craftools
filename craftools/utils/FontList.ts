@@ -31,6 +31,7 @@ export const SYSTEM_FONTS = new Set(['Arial', 'Times New Roman', 'Courier New', 
 
 const LOCAL_FONTS_KEY = 'craftools-local-fonts';
 const DYNAMIC_FONTS_LINK_ID = 'craftools-dynamic-fonts';
+const DYNAMIC_FONTS_FALLBACK_LINK_ID = 'craftools-dynamic-fonts-fallback';
 
 let _apiFontCatalog: ApiFontFamily[] | null = null;
 
@@ -46,31 +47,69 @@ export async function getActiveFonts(): Promise<string[]> {
   return FONTS;
 }
 
+/** Creates (once) or reuses a `<link rel="stylesheet">` by id and points it at `href`. */
+function setFontLinkHref(id: string, href: string): void {
+  let link = document.getElementById(id) as HTMLLinkElement | null;
+  if (!link) {
+    link = document.createElement('link');
+    link.id = id;
+    link.rel = 'stylesheet';
+    document.head.appendChild(link);
+  }
+  link.href = href;
+}
+
 /**
  * Carrega as folhas de estilo das fontes dinâmicas.
- * Tenta carregar do endpoint fonts.css.php da API; se não houver base de API configurada
- * ou se falhar, utiliza a fallback do Google Fonts.
+ * Tenta carregar do endpoint fonts.css.php da API; se não houver base de API configurada,
+ * utiliza o Google Fonts diretamente.
+ *
+ * craftools_api's fonts.css.php only emits an `@font-face` for a family that's
+ * actually registered in ITS OWN catalog (font_families/font_files) -- any
+ * requested family missing from that catalog is silently skipped, with no
+ * fallback of its own (see that file's own loop: `if (!isset($catalogByName
+ * [$lookupKey])) { continue; }`). So whenever the API is configured but its
+ * catalog doesn't (yet) cover every family this app might ask for -- the
+ * static FONTS list growing, a "fonte personalizada" name a user just typed
+ * in (see font-select.field.ts's addCustomFont flow), or the API's catalog
+ * simply being incomplete/freshly installed -- those fonts would otherwise
+ * render in a generic fallback typeface forever, with no visible error.
+ * Fetching the API response here and diffing it against what was actually
+ * requested catches exactly that gap, and requests whatever's missing from
+ * Google Fonts instead, in a second stylesheet.
  */
 export function loadCraftoolsFonts(fonts: string[]): void {
   const nonSystemFonts = fonts.filter(f => !SYSTEM_FONTS.has(f));
   if (nonSystemFonts.length === 0) return;
 
-  let link = document.getElementById(DYNAMIC_FONTS_LINK_ID) as HTMLLinkElement | null;
-  if (!link) {
-    link = document.createElement('link');
-    link.id = DYNAMIC_FONTS_LINK_ID;
-    link.rel = 'stylesheet';
-    document.head.appendChild(link);
-  }
-
-  const apiBase = (window as any).CRAFTOOLS_CONFIG?.apiBase?.replace(/\/$/, '');
   const fontQuery = nonSystemFonts.map(f => f.replace(/\s+/g, '+')).join('|');
+  const apiBase = (window as any).CRAFTOOLS_CONFIG?.apiBase?.replace(/\/$/, '');
 
-  if (apiBase) {
-    link.href = `${apiBase}/v1/fonts.css.php?family=${fontQuery}`;
-  } else {
-    link.href = `https://fonts.googleapis.com/css?family=${fontQuery}&display=swap`;
+  if (!apiBase) {
+    setFontLinkHref(DYNAMIC_FONTS_LINK_ID, `https://fonts.googleapis.com/css?family=${fontQuery}&display=swap`);
+    return;
   }
+
+  const apiUrl = `${apiBase}/v1/fonts.css.php?family=${fontQuery}`;
+  setFontLinkHref(DYNAMIC_FONTS_LINK_ID, apiUrl);
+
+  fetch(apiUrl)
+    .then(res => (res.ok ? res.text() : ''))
+    .catch(() => '')
+    .then(css => {
+      const covered = new Set<string>();
+      const familyRe = /font-family:\s*['"]([^'"]+)['"]/gi;
+      let match: RegExpExecArray | null;
+      while ((match = familyRe.exec(css))) covered.add(match[1]);
+
+      const missing = nonSystemFonts.filter(f => !covered.has(f));
+      if (missing.length === 0) {
+        document.getElementById(DYNAMIC_FONTS_FALLBACK_LINK_ID)?.remove();
+        return;
+      }
+      const missingQuery = missing.map(f => f.replace(/\s+/g, '+')).join('|');
+      setFontLinkHref(DYNAMIC_FONTS_FALLBACK_LINK_ID, `https://fonts.googleapis.com/css?family=${missingQuery}&display=swap`);
+    });
 }
 
 /** Legacy alias */
