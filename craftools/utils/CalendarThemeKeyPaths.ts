@@ -64,6 +64,7 @@ export const CALENDAR_THEME_KEY_PATHS: Record<string, readonly string[]> = {
   monthBarFont: ['titleBar', 'font'],
   monthBarFontSize: ['titleBar', 'fontSize'],
   monthBarAlign: ['titleBar', 'align'],
+  monthBarBold: ['titleBar', 'bold'], monthBarItalic: ['titleBar', 'italic'], monthBarUnderline: ['titleBar', 'underline'],
   monthBarTextColor: ['titleBar', 'color'],
   monthBarBg: ['titleBar', 'bg'],
   monthBarPadding: ['titleBar', 'padding'],
@@ -74,6 +75,7 @@ export const CALENDAR_THEME_KEY_PATHS: Record<string, readonly string[]> = {
   dayHeaderFont: ['weekHeader', 'font'],
   dayHeaderFontSize: ['weekHeader', 'fontSize'],
   dayHeaderAlign: ['weekHeader', 'align'],
+  dayHeaderBold: ['weekHeader', 'bold'], dayHeaderItalic: ['weekHeader', 'italic'], dayHeaderUnderline: ['weekHeader', 'underline'],
   dayHeaderTextColor: ['weekHeader', 'color'],
   dayHeaderBg: ['weekHeader', 'bg'],
   dayHeaderBorderWidth: ['weekHeader', 'innerBorderWidth'],
@@ -91,6 +93,7 @@ export const CALENDAR_THEME_KEY_PATHS: Record<string, readonly string[]> = {
   daysTableFont: ['dayNumbers', 'font'],
   daysTableFontSize: ['dayNumbers', 'fontSize'],
   daysTableAlign: ['dayNumbers', 'align'],
+  daysTableBold: ['dayNumbers', 'bold'], daysTableItalic: ['dayNumbers', 'italic'], daysTableUnderline: ['dayNumbers', 'underline'],
   daysTableTextColor: ['dayNumbers', 'color'],
   daysTableSundayColor: ['dayNumbers', 'sundayColor'],
   daysTableRowGap: ['dayNumbers', 'rowGap'],
@@ -113,6 +116,7 @@ export const CALENDAR_THEME_KEY_PATHS: Record<string, readonly string[]> = {
   holidaysFont: ['holidays', 'font'],
   holidaysFontSize: ['holidays', 'fontSize'],
   holidaysAlign: ['holidays', 'align'],
+  holidaysBold: ['holidays', 'bold'], holidaysItalic: ['holidays', 'italic'], holidaysUnderline: ['holidays', 'underline'],
   holidaysTextColor: ['holidays', 'color'],
   holidaysBg: ['holidays', 'bg'],
   holidaysRadiusTL: ['holidays', 'radius', 'tl'], holidaysRadiusTR: ['holidays', 'radius', 'tr'],
@@ -122,6 +126,7 @@ export const CALENDAR_THEME_KEY_PATHS: Record<string, readonly string[]> = {
   moonFont: ['moonPhases', 'font'],
   moonFontSize: ['moonPhases', 'fontSize'],
   moonAlign: ['moonPhases', 'align'],
+  moonBold: ['moonPhases', 'bold'], moonItalic: ['moonPhases', 'italic'], moonUnderline: ['moonPhases', 'underline'],
   moonTextColor: ['moonPhases', 'color'],
   moonBg: ['moonPhases', 'bg'],
   moonRadiusTL: ['moonPhases', 'radius', 'tl'], moonRadiusTR: ['moonPhases', 'radius', 'tr'],
@@ -143,6 +148,9 @@ export const CALENDAR_THEME_KEY_PATHS: Record<string, readonly string[]> = {
  *                                day-header's background (the three fields
  *                                that already share one dark tone by default)
  *   quickFont                -> every section's font, at once
+ *   quickBold/quickItalic/quickUnderline
+ *                             -> every section's own bold/italic/underline
+ *                                toggle, at once
  *   quickTitleFontSize        -> the month-bar's font size only
  *   quickFontSize             -> every OTHER text's font size (day header +
  *                                day numbers)
@@ -168,6 +176,9 @@ export const QUICK_STYLE_TARGETS: Record<string, readonly string[]> = {
   quickBg:                  ['cardBg', 'monthBarTextColor'],
   quickTextColor:           ['daysTableTextColor', 'moonTextColor', 'dayHeaderBg'],
   quickFont:                ['monthBarFont', 'dayHeaderFont', 'daysTableFont', 'holidaysFont', 'moonFont'],
+  quickBold:                ['monthBarBold', 'dayHeaderBold', 'daysTableBold', 'holidaysBold', 'moonBold'],
+  quickItalic:              ['monthBarItalic', 'dayHeaderItalic', 'daysTableItalic', 'holidaysItalic', 'moonItalic'],
+  quickUnderline:           ['monthBarUnderline', 'dayHeaderUnderline', 'daysTableUnderline', 'holidaysUnderline', 'moonUnderline'],
   quickTitleFontSize:       ['monthBarFontSize'],
   quickFontSize:            ['dayHeaderFontSize', 'daysTableFontSize'],
   quickHolidayMoonFontSize: ['holidaysFontSize', 'moonFontSize'],

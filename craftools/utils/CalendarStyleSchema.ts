@@ -35,6 +35,7 @@
 import type { Section, Field } from '../types/PropertySchema';
 import { I18n } from '../settings/Translations.js';
 import { PropertyRenderer } from './PropertyRenderer.js';
+import { fontStyleField } from './CommonSchema.js';
 import { renderMonthColorPaletteField } from './CalendarMonthColorsField.js';
 import './CalendarStyleSchema_Translations.js';
 
@@ -48,12 +49,19 @@ const BORDER_STYLE_OPTIONS = [
   { value: 'none',   label: 'None',   i18nKey: 'common.borderNone' },
 ];
 
-/** Typography trio (font-select + size slider + align pills) -- mirrors TextTool.ts's Typography section exactly. */
+/** Typography quartet (font-select + size slider + align pills + bold/italic/
+ * underline row) -- mirrors TextTool.ts's Typography section exactly, down
+ * to reusing CommonSchema.ts's own fontStyleField() for the B/I/U row. */
 function fontFields(prefix: string): Field[] {
   return [
     { type: 'font-select', key: `${prefix}Font`,     label: s('font'),     i18nKey: 'calendarStyle.font' },
     { type: 'slider',      key: `${prefix}FontSize`, label: s('fontSize'), i18nKey: 'calendarStyle.fontSize', min: 2, max: 30, step: 0.5 },
     { type: 'align',       key: `${prefix}Align` },
+    fontStyleField([
+      { key: `${prefix}Bold`,      style: 'bold',      i18nKey: 'calendarStyle.bold' },
+      { key: `${prefix}Italic`,    style: 'italic',    i18nKey: 'calendarStyle.italic' },
+      { key: `${prefix}Underline`, style: 'underline', i18nKey: 'calendarStyle.underline' },
+    ]),
   ];
 }
 
@@ -193,9 +201,7 @@ export function holidaysMoonSection(): Section {
       ...radiusFields('holidays'),
       { type: 'number', key: 'holidaysPadding', label: s('sectionPadding'), i18nKey: 'calendarStyle.sectionPadding', min: 0, max: 40, unit: 'px' },
       { type: 'divider', key: 'moon-divider', label: s('moonPhases'), i18nKey: 'calendarStyle.moonPhases', icon: 'brightness_2' },
-      { type: 'font-select', key: 'moonFont', label: s('font'), i18nKey: 'calendarStyle.font' },
-      { type: 'slider', key: 'moonFontSize', label: s('fontSize'), i18nKey: 'calendarStyle.fontSize', min: 2, max: 30, step: 0.5 },
-      { type: 'align', key: 'moonAlign' },
+      ...fontFields('moon'),
       { type: 'color', key: 'moonTextColor', label: s('textColor'), i18nKey: 'calendarStyle.textColor' },
       { type: 'color-picker', key: 'moonBg', label: s('background'), i18nKey: 'calendarStyle.background', defaultSolid: 'transparent' },
       ...radiusFields('moon'),
@@ -282,6 +288,11 @@ export function quickStyleSection(): Section {
       { type: 'number', key: 'quickPadding', label: s('quickPadding'), i18nKey: 'calendarStyle.quickPadding', min: 0, max: 40, unit: 'px' },
       { type: 'divider', key: 'quickstyle-typography-divider', label: s('quickTypographyDivider'), i18nKey: 'calendarStyle.quickTypographyDivider', icon: 'text_fields' },
       { type: 'font-select', key: 'quickFont', label: s('font'), i18nKey: 'calendarStyle.font' },
+      fontStyleField([
+        { key: 'quickBold',      style: 'bold',      i18nKey: 'calendarStyle.bold' },
+        { key: 'quickItalic',    style: 'italic',    i18nKey: 'calendarStyle.italic' },
+        { key: 'quickUnderline', style: 'underline', i18nKey: 'calendarStyle.underline' },
+      ]),
       { type: 'slider', key: 'quickTitleFontSize',       label: s('quickTitleFontSize'),       i18nKey: 'calendarStyle.quickTitleFontSize',       min: 2, max: 30, step: 0.5 },
       { type: 'slider', key: 'quickFontSize',            label: s('quickFontSize'),            i18nKey: 'calendarStyle.quickFontSize',            min: 2, max: 30, step: 0.5 },
       { type: 'slider', key: 'quickHolidayMoonFontSize', label: s('quickHolidayMoonFontSize'), i18nKey: 'calendarStyle.quickHolidayMoonFontSize', min: 2, max: 30, step: 0.5 },

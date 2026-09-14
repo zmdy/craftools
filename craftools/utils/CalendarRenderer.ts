@@ -50,7 +50,14 @@ export interface RadiusCorners { tl?: number; tr?: number; br?: number; bl?: num
  */
 export interface CalendarTheme {
   titleBar?: {
-    bg?: string; color?: string; font?: string; fontWeight?: number; fontSize?: number;
+    bg?: string; color?: string; font?: string; fontSize?: number;
+    /** Bold/italic/underline toggles -- see quickStyleSection()'s
+     * "quickBold"/"quickItalic"/"quickUnderline" fan-out (CalendarThemeKeyPaths.ts)
+     * for the one-toggle-for-all-5-sections version of these. `bold`
+     * defaults to true here specifically (see defaultTheme() below) to
+     * preserve the month bar's original always-bold look, now that it's a
+     * real user-editable toggle instead of a fixed `fontWeight: 700`. */
+    bold?: boolean; italic?: boolean; underline?: boolean;
     /** Horizontal alignment of the "MÊS ANO" text -- ignored (overridden by
      * `splitMonthYear`'s own space-between layout) when that's on. */
     align?: 'left' | 'center' | 'right';
@@ -69,6 +76,7 @@ export interface CalendarTheme {
   };
   weekHeader?: {
     bg?: string; color?: string; font?: string; fontSize?: number;
+    bold?: boolean; italic?: boolean; underline?: boolean;
     /** Horizontal alignment of each weekday letter inside its own cell. */
     align?: 'left' | 'center' | 'right';
     innerBorderWidth?: number; innerBorderStyle?: string; innerBorderColor?: string;
@@ -100,6 +108,7 @@ export interface CalendarTheme {
    */
   dayNumbers?: {
     color?: string; sundayColor?: string; font?: string; fontSize?: number; rowGap?: number;
+    bold?: boolean; italic?: boolean; underline?: boolean;
     /** Horizontal gap (px) between the 7 day columns of the grid -- 0 (default)
      * keeps the original edge-to-edge columns. Pairs with `rowGap`. */
     colGap?: number;
@@ -129,8 +138,8 @@ export interface CalendarTheme {
    * titleBar/weekHeader/dayNumbers' own `padding` fields above, extended
    * here to cover this box too (quickPadding's fan-out -- see
    * CalendarThemeKeyPaths.ts's QUICK_STYLE_TARGETS -- now includes it). */
-  holidays?: { color?: string; font?: string; fontSize?: number; align?: 'left' | 'center' | 'right'; bg?: string; radius?: RadiusCorners; padding?: number };
-  moonPhases?: { color?: string; font?: string; fontSize?: number; align?: 'left' | 'center' | 'right'; bg?: string; radius?: RadiusCorners; padding?: number };
+  holidays?: { color?: string; font?: string; fontSize?: number; bold?: boolean; italic?: boolean; underline?: boolean; align?: 'left' | 'center' | 'right'; bg?: string; radius?: RadiusCorners; padding?: number };
+  moonPhases?: { color?: string; font?: string; fontSize?: number; bold?: boolean; italic?: boolean; underline?: boolean; align?: 'left' | 'center' | 'right'; bg?: string; radius?: RadiusCorners; padding?: number };
   cellBg?: string;
   cellBorder?: { width?: number; style?: string; color?: string };
   /** Radius of the outer card (the whole `.cal-month-card` container). */
@@ -215,7 +224,11 @@ export class CalendarRenderer {
   static defaultTheme(): CalendarTheme {
       return {
           titleBar: {
-              bg: '#e11d2e', color: '#ffffff', font: 'DM Sans', fontWeight: 700, fontSize: 7,
+              bg: '#e11d2e', color: '#ffffff', font: 'DM Sans', fontSize: 7,
+              // bold: true preserves the title bar's original always-bold
+              // `fontWeight: 700` look now that it's a real toggle instead
+              // of a fixed value.
+              bold: true, italic: false, underline: false,
               // padding defaults to 2 (not 0, unlike weekHeader/dayNumbers
               // below) -- the title bar always had a small hardcoded
               // `padding:2px 6px` before this field existed; keeping a
@@ -228,12 +241,14 @@ export class CalendarRenderer {
           },
           weekHeader: {
               bg: '#1a1a1a', color: '#ffffff', font: 'DM Sans', fontSize: 5, align: 'center',
+              bold: false, italic: false, underline: false,
               innerBorderWidth: 0, innerBorderStyle: 'solid', innerBorderColor: '#ffffff',
               radius: {}, letterShape: false, letterBg: '#ffffff',
               letterRadius: { tl: 999, tr: 999, br: 999, bl: 999 }, letterSize: 18, padding: 0,
           },
           dayNumbers: {
               color: '#1a1a1a', sundayColor: '#e11d2e', font: 'DM Sans', fontSize: 5.5, rowGap: 0, colGap: 0, align: 'center',
+              bold: false, italic: false, underline: false,
               cellStyleEnabled: false, cellBg: '',
               innerBorderWidth: 0, innerBorderStyle: 'solid', innerBorderColor: '#cccccc', radius: {},
               otherMonthShow: false, otherMonthColor: '#c0c0c0',
@@ -243,8 +258,8 @@ export class CalendarRenderer {
           // padding: 2 preserves the original hardcoded `padding:1px 2px`
           // box's visual weight as a single uniform value (see the
           // `padding` field's own doc comment above).
-          holidays: { color: '#e11d2e', font: 'DM Sans', fontSize: 3.2, align: 'center', bg: '', radius: {}, padding: 2 },
-          moonPhases: { color: '#1a1a1a', font: 'DM Sans', fontSize: 3.2, align: 'center', bg: '', radius: {}, padding: 2 },
+          holidays: { color: '#e11d2e', font: 'DM Sans', fontSize: 3.2, bold: false, italic: false, underline: false, align: 'center', bg: '', radius: {}, padding: 2 },
+          moonPhases: { color: '#1a1a1a', font: 'DM Sans', fontSize: 3.2, bold: false, italic: false, underline: false, align: 'center', bg: '', radius: {}, padding: 2 },
           cellBg: '#ffffff',
           cellBorder: { width: 1, style: 'dashed', color: '#cccccc' },
           cardRadius: {},
@@ -403,7 +418,7 @@ export class CalendarRenderer {
           const color = isHighlighted && highlight!.textColor
               ? highlight!.textColor
               : (isSunday || isHoliday) ? t.dayNumbers.sundayColor : t.dayNumbers.color;
-          const weight = (isSunday || isHoliday || isHighlighted) ? '700' : '400';
+          const weight = (isSunday || isHoliday || isHighlighted || t.dayNumbers.bold) ? '700' : '400';
 
           // The highlighted cell's own background/border REPLACE the
           // ambient grid's `dayCellBase` entirely (rather than combining
@@ -448,14 +463,14 @@ export class CalendarRenderer {
       }
 
       const daysGridHtml = parts.days ? `
-          <div class="cal-days-grid" style="display:grid; grid-template-columns:repeat(7, 1fr); font-family:'${this._esc(t.dayNumbers.font)}', sans-serif; font-size:${t.dayNumbers.fontSize}pt; line-height:1.25; flex:1; row-gap:${t.dayNumbers.rowGap || 0}px; column-gap:${t.dayNumbers.colGap || 0}px; padding:${t.dayNumbers.padding || 0}px; box-sizing:border-box;">
+          <div class="cal-days-grid" style="display:grid; grid-template-columns:repeat(7, 1fr); font-family:'${this._esc(t.dayNumbers.font)}', sans-serif; ${t.dayNumbers.italic ? 'font-style:italic;' : ''} ${t.dayNumbers.underline ? 'text-decoration:underline;' : ''} font-size:${t.dayNumbers.fontSize}pt; line-height:1.25; flex:1; row-gap:${t.dayNumbers.rowGap || 0}px; column-gap:${t.dayNumbers.colGap || 0}px; padding:${t.dayNumbers.padding || 0}px; box-sizing:border-box;">
               ${cells}
           </div>
       ` : '';
 
       const holidaysBgCss = holidaysBgResolved ? `background:${this._esc(holidaysBgResolved)};` : '';
       const holidaysHtml = (parts.holidaysBox && holidayBoxEntries.length)
-          ? `<div class="cal-holidays" style="color:${this._esc(t.holidays.color)}; font-family:'${this._esc(t.holidays.font)}', sans-serif; font-size:${t.holidays.fontSize}pt; text-align:${this._esc(t.holidays.align || 'center')}; line-height:1.3; padding:${t.holidays.padding ?? 2}px; box-sizing:border-box; ${holidaysBgCss} ${this._radiusCss(t.holidays.radius)}">
+          ? `<div class="cal-holidays" style="color:${this._esc(t.holidays.color)}; font-family:'${this._esc(t.holidays.font)}', sans-serif; ${this._fontStyleCss(t.holidays)} font-size:${t.holidays.fontSize}pt; text-align:${this._esc(t.holidays.align || 'center')}; line-height:1.3; padding:${t.holidays.padding ?? 2}px; box-sizing:border-box; ${holidaysBgCss} ${this._radiusCss(t.holidays.radius)}">
               ${holidayBoxEntries.map((h: any) => this._esc(this._formatHolidayBoxEntry(h.days, h.name))).join(' &nbsp;&nbsp; ')}
              </div>`
           : '';
@@ -466,7 +481,7 @@ export class CalendarRenderer {
           if (phases.length) {
               const moonBgCss = moonBgResolved ? `background:${this._esc(moonBgResolved)};` : '';
               moonHtml = `
-                  <div class="cal-moons" style="display:flex; justify-content:${this._justify(t.moonPhases.align)}; flex-wrap:wrap; color:${this._esc(t.moonPhases.color)}; font-family:'${this._esc(t.moonPhases.font)}', sans-serif; font-size:${t.moonPhases.fontSize}pt; padding:${t.moonPhases.padding ?? 2}px; box-sizing:border-box; ${moonBgCss} ${this._radiusCss(t.moonPhases.radius)}">
+                  <div class="cal-moons" style="display:flex; justify-content:${this._justify(t.moonPhases.align)}; flex-wrap:wrap; color:${this._esc(t.moonPhases.color)}; font-family:'${this._esc(t.moonPhases.font)}', sans-serif; ${this._fontStyleCss(t.moonPhases)} font-size:${t.moonPhases.fontSize}pt; padding:${t.moonPhases.padding ?? 2}px; box-sizing:border-box; ${moonBgCss} ${this._radiusCss(t.moonPhases.radius)}">
                       ${phases.map((p: any) => `<span style="white-space:nowrap;">${MOON_SYMBOLS[p.phase] || ''} ${String(p.day).padStart(2, '0')} <span style="font-size:0.8em;">${MOON_LABELS_PT[p.phase] || ''}</span></span>`).join('')}
                   </div>
               `;
@@ -478,7 +493,7 @@ export class CalendarRenderer {
           : `${MONTH_NAMES_PT[month - 1]} ${year}`;
 
       const titleBarHtml = parts.header ? `
-              <div class="cal-title-bar" style="background:${this._esc(titleBarBg)}; color:${this._esc(t.titleBar.color)}; font-family:'${this._esc(t.titleBar.font)}', sans-serif; font-weight:${t.titleBar.fontWeight}; font-size:${t.titleBar.fontSize}pt; text-align:${this._esc(t.titleBar.align || 'center')}; padding:${t.titleBar.padding ?? 2}px; letter-spacing:0.3px; box-sizing:border-box; ${this._radiusCss(t.titleBar.radius)}">
+              <div class="cal-title-bar" style="background:${this._esc(titleBarBg)}; color:${this._esc(t.titleBar.color)}; font-family:'${this._esc(t.titleBar.font)}', sans-serif; ${this._fontStyleCss(t.titleBar)} font-size:${t.titleBar.fontSize}pt; text-align:${this._esc(t.titleBar.align || 'center')}; padding:${t.titleBar.padding ?? 2}px; letter-spacing:0.3px; box-sizing:border-box; ${this._radiusCss(t.titleBar.radius)}">
                   ${titleBarInner}
               </div>` : '';
 
@@ -495,7 +510,7 @@ export class CalendarRenderer {
           : '';
 
       const weekHeaderHtml = parts.week ? `
-              <div class="cal-week-header" style="display:flex; background:${this._esc(weekHeaderBgResolved)}; color:${this._esc(t.weekHeader.color)}; font-family:'${this._esc(t.weekHeader.font)}', sans-serif; font-size:${t.weekHeader.fontSize}pt; box-sizing:border-box; padding:${t.weekHeader.padding || 0}px; ${this._radiusCss(t.weekHeader.radius)}">
+              <div class="cal-week-header" style="display:flex; background:${this._esc(weekHeaderBgResolved)}; color:${this._esc(t.weekHeader.color)}; font-family:'${this._esc(t.weekHeader.font)}', sans-serif; ${this._fontStyleCss(t.weekHeader)} font-size:${t.weekHeader.fontSize}pt; box-sizing:border-box; padding:${t.weekHeader.padding || 0}px; ${this._radiusCss(t.weekHeader.radius)}">
                   ${weekHeaderLetters.map((l, i) => {
                       const isLast = i === weekHeaderLetters.length - 1;
                       const border = (t.weekHeader.innerBorderWidth > 0 && !isLast)
@@ -602,6 +617,15 @@ export class CalendarRenderer {
    * flex `justify-content` keyword used inside their own centered cells. */
   static _justify(align?: string): string {
       return align === 'left' ? 'flex-start' : align === 'right' ? 'flex-end' : 'center';
+  }
+
+  /** `font-weight`/`font-style`/`text-decoration` CSS for a
+   * titleBar/weekHeader/dayNumbers/holidays/moonPhases section's own
+   * bold/italic/underline toggles -- see quickStyleSection()'s
+   * "quickBold"/"quickItalic"/"quickUnderline" (CalendarThemeKeyPaths.ts)
+   * for the one-toggle-for-all-5-sections version of these three flags. */
+  static _fontStyleCss(section: { bold?: boolean; italic?: boolean; underline?: boolean }): string {
+      return `font-weight:${section.bold ? 'bold' : 'normal'}; font-style:${section.italic ? 'italic' : 'normal'}; text-decoration:${section.underline ? 'underline' : 'none'};`;
   }
 
   static _esc(val: any): string {

@@ -28,6 +28,9 @@ I18n.addTranslations('calendarStyle', {
 
         font:     "Fonte",
         fontSize: "Tamanho da fonte",
+        bold:      "Negrito",
+        italic:    "Itálico",
+        underline: "Sublinhado",
         textColor: "Cor do texto",
         background: "Fundo",
 
@@ -85,6 +88,9 @@ I18n.addTranslations('calendarStyle', {
 
         font:     "Font",
         fontSize: "Font size",
+        bold:      "Bold",
+        italic:    "Italic",
+        underline: "Underline",
         textColor: "Text color",
         background: "Background",
 
@@ -142,6 +148,9 @@ I18n.addTranslations('calendarStyle', {
 
         font:     "Fuente",
         fontSize: "Tamaño de fuente",
+        bold:      "Negrita",
+        italic:    "Cursiva",
+        underline: "Subrayado",
         textColor: "Color del texto",
         background: "Fondo",
 
