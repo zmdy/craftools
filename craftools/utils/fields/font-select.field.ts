@@ -17,6 +17,7 @@ import { FieldRegistry } from '../FieldRegistry';
 import { tr } from '../i18nLabel';
 import type { FontSelectField } from '../../types/PropertySchema';
 import { FONTS, loadGoogleFonts, getSavedLocalFonts, saveLocalFont } from '../FontList';
+import { loadFontCatalog } from '../ApiDataLoader.js';
 // Register the custom element (idempotent — guarded inside CtFontSelect.js)
 import '../../components/CtFontSelect.js';
 // Registers the 'mobileToolbar.*' keys reused below (addCustomFont/
@@ -73,6 +74,28 @@ FieldRegistry.register('font-select', {
     }
 
     loadGoogleFonts(fonts);
+
+    // Merge in any family the craftools_api admin panel has registered
+    // (e.g. a font someone just uploaded there) that isn't already part of
+    // the static catalog above -- otherwise it would never be requested or
+    // offered here at all, even though fonts.css.php can already serve it.
+    // Async and additive: never removes/reorders what's already showing,
+    // just appends new options once the catalog resolves (it's cached
+    // after the first call, so this is cheap on every re-render).
+    loadFontCatalog().then(catalog => {
+      if (!catalog || !catalog.length || !select) return;
+      const existing = [...select.querySelectorAll('option')].map(o => o.value);
+      const existingSet = new Set(existing);
+      const newNames = catalog.map(fam => fam.name).filter(name => !existingSet.has(name));
+      if (!newNames.length) return;
+      for (const name of newNames) {
+        const opt = document.createElement('option');
+        opt.value = name;
+        opt.textContent = name;
+        select.appendChild(opt);
+      }
+      loadGoogleFonts([...existing, ...newNames]);
+    });
   },
 
   bind(container, field, onChange) {
