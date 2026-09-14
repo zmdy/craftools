@@ -118,7 +118,15 @@ export class BrazilianCommemorativeDates {
             toEntry(new Date(year, 9, 15), 'Dia do Professor'),
             toEntry(nthWeekdayOfMonth(year, 7, 0, 2), 'Dia dos Pais'),
             toEntry(new Date(year, 9, 31), 'Halloween (Dia das Bruxas)'),
-            toEntry(nthWeekdayOfMonth(year, 10, 5, 4), 'Black Friday'),
+            // Black Friday is "the day after the 4th Thursday of November"
+            // (the day after US Thanksgiving) -- NOT "the 4th Friday of
+            // November". Those two only coincide when November 1st falls on
+            // Sat/Sun/Mon/Tue/Wed; whenever it falls on a Friday itself
+            // (2024, 2030, ...), the 4th Thursday doesn't land until the
+            // month's LAST week, and "4th Friday" is a full 7 days too
+            // early -- e.g. 2024: 4th Thursday = Nov 28, real Black Friday =
+            // Nov 29, but nthWeekdayOfMonth(year, 10, 5, 4) gives Nov 22.
+            toEntry(addDays(nthWeekdayOfMonth(year, 10, 4, 4), 1), 'Black Friday'),
         ];
     }
 
