@@ -195,6 +195,7 @@ export function holidaysMoonSection(): Section {
       { type: 'divider', key: 'moon-divider', label: s('moonPhases'), i18nKey: 'calendarStyle.moonPhases', icon: 'brightness_2' },
       { type: 'font-select', key: 'moonFont', label: s('font'), i18nKey: 'calendarStyle.font' },
       { type: 'slider', key: 'moonFontSize', label: s('fontSize'), i18nKey: 'calendarStyle.fontSize', min: 2, max: 30, step: 0.5 },
+      { type: 'align', key: 'moonAlign' },
       { type: 'color', key: 'moonTextColor', label: s('textColor'), i18nKey: 'calendarStyle.textColor' },
       { type: 'color-picker', key: 'moonBg', label: s('background'), i18nKey: 'calendarStyle.background', defaultSolid: 'transparent' },
       ...radiusFields('moon'),

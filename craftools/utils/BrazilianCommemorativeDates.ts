@@ -108,8 +108,8 @@ export class BrazilianCommemorativeDates {
         const toEntry = (date: Date, title: string) => ({ month: date.getMonth() + 1, day: date.getDate(), title });
 
         return [
-            toEntry(addDays(easter, -48), 'Carnaval (segunda-feira)'),
-            toEntry(addDays(easter, -47), 'Carnaval (terça-feira)'),
+            toEntry(addDays(easter, -48), 'Carnaval'),
+            toEntry(addDays(easter, -47), 'Carnaval'),
             toEntry(easter, 'Páscoa'),
             toEntry(new Date(year, 2, 15), 'Dia do Consumidor'),
             toEntry(nthWeekdayOfMonth(year, 4, 0, 2), 'Dia das Mães'),
@@ -117,7 +117,7 @@ export class BrazilianCommemorativeDates {
             toEntry(new Date(year, 9, 12), 'Dia das Crianças'),
             toEntry(new Date(year, 9, 15), 'Dia do Professor'),
             toEntry(nthWeekdayOfMonth(year, 7, 0, 2), 'Dia dos Pais'),
-            toEntry(new Date(year, 9, 31), 'Halloween (Dia das Bruxas)'),
+            toEntry(new Date(year, 9, 31), 'Halloween'),
             // Black Friday is "the day after the 4th Thursday of November"
             // (the day after US Thanksgiving) -- NOT "the 4th Friday of
             // November". Those two only coincide when November 1st falls on

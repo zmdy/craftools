@@ -63,7 +63,7 @@ export class BrazilianHolidays {
             toEntry(new Date(year, 4, 1), 'Dia do Trabalho', false),
             toEntry(this._addDays(easter, 60), 'Corpus Christi', true),
             toEntry(new Date(year, 8, 7), 'Independência do Brasil', false),
-            toEntry(new Date(year, 9, 12), 'Nossa Sr.ª Aparecida - Padroeira do Brasil', false),
+            toEntry(new Date(year, 9, 12), 'Nossa Sr.ª Aparecida', false),
             toEntry(new Date(year, 10, 2), 'Finados', false),
             toEntry(new Date(year, 10, 15), 'Proclamação da República', false),
             toEntry(new Date(year, 11, 25), 'Natal', false),
@@ -71,7 +71,7 @@ export class BrazilianHolidays {
 
         // Feriado nacional desde a Lei 14.759/2023 -- só se aplica a partir de 2024.
         if (year >= 2024) {
-            list.push(toEntry(new Date(year, 10, 20), 'Dia Nacional de Zumbi e da Consciência Negra', false));
+            list.push(toEntry(new Date(year, 10, 20), 'Consciência Negra', false));
         }
 
         return list.sort((x, y) => (x.month - y.month) || (x.day - y.day));

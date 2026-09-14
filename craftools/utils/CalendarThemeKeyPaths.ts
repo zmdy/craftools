@@ -121,6 +121,7 @@ export const CALENDAR_THEME_KEY_PATHS: Record<string, readonly string[]> = {
 
   moonFont: ['moonPhases', 'font'],
   moonFontSize: ['moonPhases', 'fontSize'],
+  moonAlign: ['moonPhases', 'align'],
   moonTextColor: ['moonPhases', 'color'],
   moonBg: ['moonPhases', 'bg'],
   moonRadiusTL: ['moonPhases', 'radius', 'tl'], moonRadiusTR: ['moonPhases', 'radius', 'tr'],

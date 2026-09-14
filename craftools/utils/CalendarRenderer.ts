@@ -130,7 +130,7 @@ export interface CalendarTheme {
    * here to cover this box too (quickPadding's fan-out -- see
    * CalendarThemeKeyPaths.ts's QUICK_STYLE_TARGETS -- now includes it). */
   holidays?: { color?: string; font?: string; fontSize?: number; align?: 'left' | 'center' | 'right'; bg?: string; radius?: RadiusCorners; padding?: number };
-  moonPhases?: { color?: string; font?: string; fontSize?: number; bg?: string; radius?: RadiusCorners; padding?: number };
+  moonPhases?: { color?: string; font?: string; fontSize?: number; align?: 'left' | 'center' | 'right'; bg?: string; radius?: RadiusCorners; padding?: number };
   cellBg?: string;
   cellBorder?: { width?: number; style?: string; color?: string };
   /** Radius of the outer card (the whole `.cal-month-card` container). */
@@ -244,7 +244,7 @@ export class CalendarRenderer {
           // box's visual weight as a single uniform value (see the
           // `padding` field's own doc comment above).
           holidays: { color: '#e11d2e', font: 'DM Sans', fontSize: 3.2, align: 'center', bg: '', radius: {}, padding: 2 },
-          moonPhases: { color: '#1a1a1a', font: 'DM Sans', fontSize: 3.2, bg: '', radius: {}, padding: 2 },
+          moonPhases: { color: '#1a1a1a', font: 'DM Sans', fontSize: 3.2, align: 'center', bg: '', radius: {}, padding: 2 },
           cellBg: '#ffffff',
           cellBorder: { width: 1, style: 'dashed', color: '#cccccc' },
           cardRadius: {},
@@ -345,15 +345,16 @@ export class CalendarRenderer {
 
       // "Feriados" box: real national holidays PLUS the main commercial/
       // cultural dates (Dia das Mães, Dia dos Pais, Black Friday, ...) --
-      // deliberately a SEPARATE list from `holidays`/`holidayByDay` above,
-      // which keep driving the days-grid's Sunday/holiday red-bold
-      // highlight on their own: a commercial date isn't a day off, so it
-      // shouldn't make that day's number turn red the way a real holiday
-      // does, only show up in this text callout.
-      const holidayBoxEntries = [
-          ...holidays,
-          ...BrazilianCommemorativeDates.getMainCommemorationsForMonth(year, month),
-      ].sort((a: any, b: any) => a.day - b.day);
+      // built by _buildHolidayBoxEntries() below, deliberately a SEPARATE
+      // list from `holidays`/`holidayByDay` above, which keep driving the
+      // days-grid's Sunday/holiday red-bold highlight on their own: a
+      // commercial date isn't a day off, so it shouldn't make that day's
+      // number turn red the way a real holiday does, only show up in this
+      // text callout.
+      const holidayBoxEntries = this._buildHolidayBoxEntries(
+          holidays,
+          BrazilianCommemorativeDates.getMainCommemorationsForMonth(year, month),
+      );
 
       // Per-day-cell border/radius/background. Previously ALL of these were
       // gated behind the `cellStyleEnabled` toggle, so setting a cell
@@ -455,7 +456,7 @@ export class CalendarRenderer {
       const holidaysBgCss = holidaysBgResolved ? `background:${this._esc(holidaysBgResolved)};` : '';
       const holidaysHtml = (parts.holidaysBox && holidayBoxEntries.length)
           ? `<div class="cal-holidays" style="color:${this._esc(t.holidays.color)}; font-family:'${this._esc(t.holidays.font)}', sans-serif; font-size:${t.holidays.fontSize}pt; text-align:${this._esc(t.holidays.align || 'center')}; line-height:1.3; padding:${t.holidays.padding ?? 2}px; box-sizing:border-box; ${holidaysBgCss} ${this._radiusCss(t.holidays.radius)}">
-              ${holidayBoxEntries.map((h: any) => `${String(h.day).padStart(2, '0')}. ${this._esc(h.name)}`).join(' &nbsp;&nbsp; ')}
+              ${holidayBoxEntries.map((h: any) => this._esc(this._formatHolidayBoxEntry(h.days, h.name))).join(' &nbsp;&nbsp; ')}
              </div>`
           : '';
 
@@ -465,7 +466,7 @@ export class CalendarRenderer {
           if (phases.length) {
               const moonBgCss = moonBgResolved ? `background:${this._esc(moonBgResolved)};` : '';
               moonHtml = `
-                  <div class="cal-moons" style="display:flex; justify-content:space-around; flex-wrap:wrap; color:${this._esc(t.moonPhases.color)}; font-family:'${this._esc(t.moonPhases.font)}', sans-serif; font-size:${t.moonPhases.fontSize}pt; padding:${t.moonPhases.padding ?? 2}px; box-sizing:border-box; ${moonBgCss} ${this._radiusCss(t.moonPhases.radius)}">
+                  <div class="cal-moons" style="display:flex; justify-content:${this._justify(t.moonPhases.align)}; flex-wrap:wrap; color:${this._esc(t.moonPhases.color)}; font-family:'${this._esc(t.moonPhases.font)}', sans-serif; font-size:${t.moonPhases.fontSize}pt; padding:${t.moonPhases.padding ?? 2}px; box-sizing:border-box; ${moonBgCss} ${this._radiusCss(t.moonPhases.radius)}">
                       ${phases.map((p: any) => `<span style="white-space:nowrap;">${MOON_SYMBOLS[p.phase] || ''} ${String(p.day).padStart(2, '0')} <span style="font-size:0.8em;">${MOON_LABELS_PT[p.phase] || ''}</span></span>`).join('')}
                   </div>
               `;
@@ -605,5 +606,60 @@ export class CalendarRenderer {
 
   static _esc(val: any): string {
       return String(val == null ? '' : val).replace(/"/g, '&quot;');
+  }
+
+  /**
+   * Builds the "Feriados" box's actual entry list from the real national
+   * holidays (`holidays`, BrazilianHolidays.getHolidaysForMonth()) and the
+   * main commercial/cultural dates (`commemorations`,
+   * BrazilianCommemorativeDates.getMainCommemorationsForMonth()) --
+   * previously these were just concatenated as-is, which for a day that
+   * has BOTH (12 de outubro: "Nossa Sr.ª Aparecida" the real holiday AND
+   * "Dia das Crianças" the commemoration) showed both names, and for
+   * Carnaval specifically showed FOUR entries for one 2-day event (the
+   * holidays list's own bare "Carnaval" x2, used for the days-grid's red
+   * highlight, PLUS the commemorations list's "Carnaval (segunda-feira)"/
+   * "(terça-feira)").
+   *
+   * Two passes:
+   *  1. A day with both a holiday and a commemoration keeps ONLY the
+   *     commemoration (the shorter, more commonly-recognized name) --
+   *     resolves the Oct-12 case, and (now that both lists use the same
+   *     bare "Carnaval" name) makes Carnaval's holiday-list copies
+   *     redundant with its commemoration-list copies, so they collapse
+   *     into one via the same rule.
+   *  2. Consecutive days sharing the exact same resulting name (Carnaval's
+   *     Monday+Tuesday) are merged into ONE entry spanning both days,
+   *     rendered by _formatHolidayBoxEntry() as "8 e 9 Carnaval" instead
+   *     of two separate "08. Carnaval" / "09. Carnaval" lines.
+   */
+  static _buildHolidayBoxEntries(
+      holidays: Array<{ day: number; name: string }>,
+      commemorations: Array<{ day: number; name: string }>,
+  ): Array<{ days: number[]; name: string }> {
+      const commemorationDays = new Set(commemorations.map(c => c.day));
+      const filteredHolidays = holidays.filter(h => !commemorationDays.has(h.day));
+      const combined = [...filteredHolidays, ...commemorations].sort((a, b) => a.day - b.day);
+
+      const merged: Array<{ days: number[]; name: string }> = [];
+      for (const entry of combined) {
+          const last = merged[merged.length - 1];
+          const lastDay = last ? last.days[last.days.length - 1] : null;
+          if (last && last.name === entry.name && entry.day === lastDay! + 1) {
+              last.days.push(entry.day);
+          } else {
+              merged.push({ days: [entry.day], name: entry.name });
+          }
+      }
+      return merged;
+  }
+
+  /** "08. Nome" for a single day, "8 e 9 Nome" / "8, 9 e 10 Nome" for a
+   *  same-name run spanning consecutive days (see _buildHolidayBoxEntries()). */
+  static _formatHolidayBoxEntry(days: number[], name: string): string {
+      if (days.length === 1) return `${String(days[0]).padStart(2, '0')}. ${name}`;
+      const last = days[days.length - 1];
+      const rest = days.slice(0, -1).join(', ');
+      return `${rest} e ${last} ${name}`;
   }
 }
