@@ -3,6 +3,7 @@
  */
 
 import { BrazilianHolidays } from "./BrazilianHolidays.js";
+import { BrazilianCommemorativeDates } from "./BrazilianCommemorativeDates.js";
 import { MoonPhases } from "./MoonPhases.js";
 import { normalizeValue, cssFromValue } from "./ColorPickerUI.js";
 
@@ -342,6 +343,18 @@ export class CalendarRenderer {
       const holidays = BrazilianHolidays.getHolidaysForMonth(year, month);
       const holidayByDay = new Map(holidays.map((h: any) => [h.day, h.name]));
 
+      // "Feriados" box: real national holidays PLUS the main commercial/
+      // cultural dates (Dia das Mães, Dia dos Pais, Black Friday, ...) --
+      // deliberately a SEPARATE list from `holidays`/`holidayByDay` above,
+      // which keep driving the days-grid's Sunday/holiday red-bold
+      // highlight on their own: a commercial date isn't a day off, so it
+      // shouldn't make that day's number turn red the way a real holiday
+      // does, only show up in this text callout.
+      const holidayBoxEntries = [
+          ...holidays,
+          ...BrazilianCommemorativeDates.getMainCommemorationsForMonth(year, month),
+      ].sort((a: any, b: any) => a.day - b.day);
+
       // Per-day-cell border/radius/background. Previously ALL of these were
       // gated behind the `cellStyleEnabled` toggle, so setting a cell
       // background/border/radius did nothing until the user also found and
@@ -440,9 +453,9 @@ export class CalendarRenderer {
       ` : '';
 
       const holidaysBgCss = holidaysBgResolved ? `background:${this._esc(holidaysBgResolved)};` : '';
-      const holidaysHtml = (parts.holidaysBox && holidays.length)
+      const holidaysHtml = (parts.holidaysBox && holidayBoxEntries.length)
           ? `<div class="cal-holidays" style="color:${this._esc(t.holidays.color)}; font-family:'${this._esc(t.holidays.font)}', sans-serif; font-size:${t.holidays.fontSize}pt; text-align:${this._esc(t.holidays.align || 'center')}; line-height:1.3; padding:${t.holidays.padding ?? 2}px; box-sizing:border-box; ${holidaysBgCss} ${this._radiusCss(t.holidays.radius)}">
-              ${holidays.map((h: any) => `${String(h.day).padStart(2, '0')}. ${this._esc(h.name)}`).join(' &nbsp;&nbsp; ')}
+              ${holidayBoxEntries.map((h: any) => `${String(h.day).padStart(2, '0')}. ${this._esc(h.name)}`).join(' &nbsp;&nbsp; ')}
              </div>`
           : '';
 

@@ -87,6 +87,20 @@ export class BrazilianCommemorativeDates {
         return list;
     }
 
+    /**
+     * Main commercial/cultural commemorative dates for a given month, in
+     * the same `{day, name}` shape BrazilianHolidays.getHolidaysForMonth()
+     * returns -- so CalendarRenderer.ts's "holidays box" list can mix both
+     * sources with one `.map()`/`.sort()` (see its own doc comment on why
+     * the day-grid's Sunday/holiday red-highlight, a SEPARATE feature, only
+     * ever reads the real BrazilianHolidays list, never this one).
+     */
+    static getMainCommemorationsForMonth(year: number, month: number): Array<{ day: number; name: string }> {
+        return this._mainCommemorationsForYear(year)
+            .filter(c => c.month === month)
+            .map(c => ({ day: c.day, name: c.title }));
+    }
+
     /** Main commercial/cultural commemorative dates this fallback recognizes for a given year. */
     private static _mainCommemorationsForYear(year: number): Array<{ month: number; day: number; title: string }> {
         const easter = BrazilianHolidays.easterSunday(year);
