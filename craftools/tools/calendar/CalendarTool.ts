@@ -134,7 +134,7 @@ export class CalendarTool {
     loadCalendarFonts();
 
     const now = new Date();
-    const state: CalendarState = {
+    const defaultState: CalendarState = {
       model: 'simples',
       gridId: 'grid20',
       fillMode: 'sequencial',
@@ -146,6 +146,14 @@ export class CalendarTool {
       theme: CalendarRenderer.defaultTheme(),
       weekStartSunday: AppSettings.get('defaultWeekStart') === 'sunday',
     };
+    // Reopening on a page that already has a generated calendar (PageTool.ts's
+    // "click a calendar-generated page" handler) -- restore the state it was
+    // actually generated with (stashed on the grid by _buildSheetGridElement())
+    // instead of always starting over from the defaults above. Merged field-by
+    // -field over the defaults (not a flat replace) so a page generated before
+    // some newer CalendarState field existed still gets a sane value for it.
+    const existingState = CalendarTool._readExistingState(targetPage);
+    const state: CalendarState = existingState ? { ...defaultState, ...existingState } : defaultState;
 
     const currentPreset = (): GridPreset =>
       GRID_PRESETS.find(p => p.id === state.gridId) || GRID_PRESETS[0];
@@ -550,6 +558,28 @@ export class CalendarTool {
     return sheets;
   }
 
+  /**
+   * Reads back a previously-generated calendar page's own CalendarState
+   * (stashed by _buildSheetGridElement() below) so setup() can restore it
+   * instead of starting over from hardcoded defaults. `theme` is passed
+   * through mergeTheme() so a page generated before some newer theme field
+   * existed still gets a sane value for it, matching how buildCardHtml()
+   * itself never trusts a theme object to already be complete.
+   */
+  private static _readExistingState(targetPage?: HTMLElement): Partial<CalendarState> | null {
+    if (!targetPage) return null;
+    const grid = targetPage.querySelector<HTMLElement>('.craftools-grid-container[data-grid-source="calendar"]');
+    const raw = grid?.dataset.calendarState;
+    if (!raw) return null;
+    try {
+      const parsed = JSON.parse(raw) as Partial<CalendarState>;
+      if (parsed.theme) parsed.theme = CalendarRenderer.mergeTheme(parsed.theme);
+      return parsed;
+    } catch {
+      return null;
+    }
+  }
+
   // Builds the `<div class="craftools-grid-container">` element for a
   // sheet -- reused both by real page generation and the live preview
   // (same markup/CSS in both cases).
@@ -559,6 +589,14 @@ export class CalendarTool {
     // Marks the grid's origin -- PageTool.ts uses this to reopen the
     // Calendar panel (instead of Album) when clicking the page.
     grid.dataset.gridSource = 'calendar';
+    // Full CalendarState snapshot, so PageTool.ts's "click an existing
+    // calendar page" handler can re-seed setup()'s panel with the state
+    // that was actually used to generate THIS page, instead of always
+    // starting over from hardcoded defaults -- previously nothing about a
+    // generated calendar's model/theme/period was retrievable from the
+    // page at all, so reopening one looked reset even though the correct
+    // values were only ever held in this now-discarded closure variable.
+    grid.dataset.calendarState = JSON.stringify(state);
     grid.style.cssText = `
       position:absolute; top:${preset.margin}mm; right:${preset.margin}mm; bottom:${preset.margin}mm; left:${preset.margin}mm;
       display:grid; grid-template-columns:repeat(${preset.cols}, ${preset.cellWidth}mm); grid-auto-rows:${preset.cellHeight}mm;
