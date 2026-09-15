@@ -152,8 +152,20 @@ export class CalendarTool {
     // instead of always starting over from the defaults above. Merged field-by
     // -field over the defaults (not a flat replace) so a page generated before
     // some newer CalendarState field existed still gets a sane value for it.
-    const existingState = CalendarTool._readExistingState(targetPage);
+    const existingPageData = CalendarTool._readExistingPageData(targetPage);
+    const existingState = existingPageData?.state ?? null;
     const state: CalendarState = existingState ? { ...defaultState, ...existingState } : defaultState;
+    // The literal months this page was actually generated with (as opposed
+    // to `state`'s own fillMode/period, which drive the SEPARATE "Gerar
+    // Novo" batch-generation flow) -- see the "Salvar alterações" button
+    // below, which re-renders THIS page from these exact months instead of
+    // recomputing a plan from state.startYear/startMonth (which, for a
+    // multi-sheet batch, is shared identically across every page and would
+    // otherwise make every page's preview jump back to the FIRST sheet's
+    // months). Resized to fit the current layout's slot count on demand via
+    // _resizeSheetToSlotCount() (below) if the user changes the grid preset
+    // while editing.
+    const existingSheet: MonthSlot[] | null = existingPageData?.sheet?.length ? existingPageData.sheet : null;
 
     const currentPreset = (): GridPreset =>
       GRID_PRESETS.find(p => p.id === state.gridId) || GRID_PRESETS[0];
@@ -164,7 +176,7 @@ export class CalendarTool {
     // specific page, or clicking an existing calendar page) instead of
     // always hijacking #main-page -- see _renderCanvasPreview()'s own
     // comment and EditorEl._previewTargetEl above.
-    const updatePreview = (): void => CalendarTool._renderCanvasPreview(ed, state, currentPreset(), targetPage);
+    const updatePreview = (): void => CalendarTool._renderCanvasPreview(ed, state, currentPreset(), targetPage, existingSheet);
 
     // Padding wrapper for every hand-rolled tab's body -- .ct-accordion-content
     // itself has zero horizontal padding (see craftools.css), relying on each
@@ -179,7 +191,7 @@ export class CalendarTool {
     const renderPanel = (): void => {
       const sectionCalendar = CalendarTool._renderCalendarSection(state);
       const sectionFillMode = CalendarTool._renderFillModeSection(state);
-      const sectionGenerate = CalendarTool._renderGenerateSection(state, currentPreset());
+      const sectionGenerate = CalendarTool._renderGenerateSection(state, currentPreset(), !!targetPage);
 
       // Only shown when this panel is tied to a real, already-on-canvas
       // page (dragged/clicked onto one) -- lets the user reach the real
@@ -302,7 +314,38 @@ export class CalendarTool {
       // writes straight into state.theme and calls updatePreview() itself,
       // no delegation needed here.
 
-      // ── Gerar ─────────────────────────────────────────────────────
+      // ── Salvar (only present when editing an already-generated page --
+      // rewrites THIS page in place with the live model/theme/layout,
+      // instead of appending new pages the way "Gerar Novo" below does) ──
+      const saveBtn = root.querySelector<HTMLButtonElement>('#cal-save-btn');
+      if (saveBtn && targetPage) {
+        saveBtn.addEventListener('click', () => {
+          const preset = currentPreset();
+          const slotCount = preset.cols * preset.rows;
+          const sheet = existingSheet
+            ? CalendarTool._resizeSheetToSlotCount(existingSheet, slotCount)
+            : (CalendarTool._buildSheetPlan(state, preset)?.[0] ?? []);
+
+          targetPage.innerHTML = '';
+          targetPage.appendChild(CalendarTool._buildSheetGridElement(sheet, preset, state));
+
+          // Make the edit stick: Editor.ts's restoreOriginalCanvas() (run
+          // when this panel closes) unconditionally puts back whatever
+          // _savedPageHtml/_savedPageCssText hold, which up to now was the
+          // page's PRE-edit content (stashed the moment the panel opened,
+          // for the plain "preview only, changes discarded on close" flow
+          // every other use of this mechanism relies on). Overwriting that
+          // snapshot with the just-saved content here means the later
+          // restore is a no-op for THIS page, so the save actually
+          // persists instead of reverting when the user leaves the panel.
+          ed._savedPageHtml = targetPage.innerHTML;
+          ed._savedPageCssText = targetPage.style.cssText;
+
+          Notify.toast(c('saveSuccess'), 'success');
+        });
+      }
+
+      // ── Gerar Novo ────────────────────────────────────────────────
       const generateBtn = root.querySelector<HTMLButtonElement>('#cal-generate-btn');
       if (generateBtn) {
         generateBtn.addEventListener('click', async () => {
@@ -477,18 +520,31 @@ export class CalendarTool {
 
   // ── Tab: Gerar ────────────────────────────────────────────────────────
 
-  private static _renderGenerateSection(state: CalendarState, preset: GridPreset): string {
+  private static _renderGenerateSection(state: CalendarState, preset: GridPreset, isEditingExisting: boolean): string {
     const plan = CalendarTool._buildSheetPlan(state, preset);
     const total = plan ? plan.length : 0;
+    // Editing an already-generated page gets its OWN "Salvar alterações"
+    // button (rewrites just this page in place) ahead of the regular
+    // generate flow, which stays available underneath as "Gerar Novo" to
+    // append a brand new batch of pages -- see the mid-turn user request
+    // this satisfies: 1 button to save, 1 to generate new.
+    const saveButtonHtml = isEditingExisting ? `
+      <button type="button" id="cal-save-btn" class="craftools-topbtn" style="width:100%; display:flex; align-items:center; justify-content:center; gap:6px; padding:10px; margin-bottom:10px; background:var(--accent, #6366f1); color:#fff;">
+        <span class="material-symbols-outlined" style="font-size:18px;">save</span>
+        ${c('saveButton')}
+      </button>
+      <div style="font-size:10px; color:var(--text-muted); text-align:center; margin:-4px 0 12px;">${c('generateNewHint')}</div>
+    ` : '';
     return `
       <p style="font-size:11px; color:var(--text-secondary); margin-bottom:10px;">${c('generateIntro')}</p>
+      ${saveButtonHtml}
       <div class="ct-field" id="cal-generate-summary-wrap" style="display:flex; justify-content:space-between; align-items:center; background:rgba(99,102,241,0.08); border-radius:6px; padding:8px 10px; margin-bottom:12px;">
         <span style="font-size:12px;">${c('generateSummary')}</span>
         <span id="cal-generate-summary" style="font-size:14px; font-weight:700;">${total}</span>
       </div>
       <button type="button" id="cal-generate-btn" class="craftools-topbtn" style="width:100%; display:flex; align-items:center; justify-content:center; gap:6px; padding:10px;">
         <span class="material-symbols-outlined" style="font-size:18px;">auto_awesome</span>
-        ${c('generateButton')}
+        ${c(isEditingExisting ? 'generateNewButton' : 'generateButton')}
       </button>
     `;
   }
@@ -560,24 +616,58 @@ export class CalendarTool {
 
   /**
    * Reads back a previously-generated calendar page's own CalendarState
-   * (stashed by _buildSheetGridElement() below) so setup() can restore it
-   * instead of starting over from hardcoded defaults. `theme` is passed
-   * through mergeTheme() so a page generated before some newer theme field
-   * existed still gets a sane value for it, matching how buildCardHtml()
-   * itself never trusts a theme object to already be complete.
+   * AND the literal months it was rendered with (both stashed by
+   * _buildSheetGridElement() below) so setup() can restore the panel
+   * instead of starting over from hardcoded defaults, and so the "Salvar
+   * alterações" button can rewrite THIS page from its own real months
+   * instead of recomputing a fresh plan from state.startYear/startMonth
+   * (shared identically across every page of a multi-sheet batch, which
+   * would otherwise always resolve to the FIRST sheet's months). `theme`
+   * is passed through mergeTheme() so a page generated before some newer
+   * theme field existed still gets a sane value for it, matching how
+   * buildCardHtml() itself never trusts a theme object to already be
+   * complete.
    */
-  private static _readExistingState(targetPage?: HTMLElement): Partial<CalendarState> | null {
+  private static _readExistingPageData(targetPage?: HTMLElement): { state: Partial<CalendarState>; sheet: MonthSlot[] } | null {
     if (!targetPage) return null;
     const grid = targetPage.querySelector<HTMLElement>('.craftools-grid-container[data-grid-source="calendar"]');
-    const raw = grid?.dataset.calendarState;
-    if (!raw) return null;
+    const rawState = grid?.dataset.calendarState;
+    if (!rawState) return null;
     try {
-      const parsed = JSON.parse(raw) as Partial<CalendarState>;
+      const parsed = JSON.parse(rawState) as Partial<CalendarState>;
       if (parsed.theme) parsed.theme = CalendarRenderer.mergeTheme(parsed.theme);
-      return parsed;
+      let sheet: MonthSlot[] = [];
+      const rawSheet = grid?.dataset.calendarSheet;
+      if (rawSheet) {
+        try { sheet = JSON.parse(rawSheet) as MonthSlot[]; } catch { sheet = []; }
+      }
+      return { state: parsed, sheet };
     } catch {
       return null;
     }
+  }
+
+  /**
+   * Adjusts a saved sheet's month list to a (possibly different) slot
+   * count -- needed when "Salvar alterações" runs after the user switched
+   * the Layout preset while editing an existing page. Truncates if the new
+   * layout has fewer slots; otherwise continues the month sequence forward
+   * from the sheet's own last non-null slot (mirroring _buildSheetPlan()'s
+   * own month-advancing logic) so the extra slots aren't left empty.
+   */
+  private static _resizeSheetToSlotCount(sheet: MonthSlot[], slotCount: number): MonthSlot[] {
+    if (sheet.length >= slotCount) return sheet.slice(0, slotCount);
+    const result = [...sheet];
+    const last = [...sheet].reverse().find(s => s !== null) ?? null;
+    const now = new Date();
+    let y = last ? last.year : now.getFullYear();
+    let m = last ? last.month : now.getMonth() + 1;
+    while (result.length < slotCount) {
+      m++;
+      if (m > 12) { m = 1; y++; }
+      result.push({ year: y, month: m });
+    }
+    return result;
   }
 
   // Builds the `<div class="craftools-grid-container">` element for a
@@ -597,6 +687,14 @@ export class CalendarTool {
     // page at all, so reopening one looked reset even though the correct
     // values were only ever held in this now-discarded closure variable.
     grid.dataset.calendarState = JSON.stringify(state);
+    // The literal months rendered onto THIS sheet -- distinct from `state`
+    // (which carries the whole batch's fillMode/period, identical across
+    // every page of a multi-sheet generation) -- so a later "Salvar
+    // alterações" on this specific page can rebuild it from its own real
+    // months instead of recomputing a plan that would always resolve back
+    // to the first sheet's. See _readExistingPageData()/
+    // _resizeSheetToSlotCount() above.
+    grid.dataset.calendarSheet = JSON.stringify(sheet);
     grid.style.cssText = `
       position:absolute; top:${preset.margin}mm; right:${preset.margin}mm; bottom:${preset.margin}mm; left:${preset.margin}mm;
       display:grid; grid-template-columns:repeat(${preset.cols}, ${preset.cellWidth}mm); grid-auto-rows:${preset.cellHeight}mm;
@@ -648,7 +746,7 @@ export class CalendarTool {
   // sidebar-button-click path, matching Generator's convention) unless a
   // specific `targetPage` was passed in -- see setup()'s own comment and
   // EditorEl._previewTargetEl above.
-  private static _renderCanvasPreview(editor: EditorEl, state: CalendarState, preset: GridPreset, targetPage?: HTMLElement): void {
+  private static _renderCanvasPreview(editor: EditorEl, state: CalendarState, preset: GridPreset, targetPage?: HTMLElement, existingSheet?: MonthSlot[] | null): void {
     const canvasArea   = document.getElementById('canvas-area');
     const pagesWrapper = document.getElementById('pages-wrapper');
     const mainPage     = targetPage ?? document.getElementById('main-page');
@@ -712,8 +810,15 @@ export class CalendarTool {
       canvasArea.appendChild(badge);
     }
 
-    const plan = CalendarTool._buildSheetPlan(state, preset);
-    const sheet = plan && plan.length ? plan[0] : null;
+    // While editing an already-generated page, preview THAT page's own
+    // real months (resized to fit the current layout preset) instead of
+    // recomputing a fresh plan from state.startYear/startMonth -- every
+    // page of a multi-sheet batch shares the exact same `state`, so a
+    // plan-based preview would always jump back to the first sheet's
+    // months regardless of which page is actually being edited.
+    const sheet = existingSheet && existingSheet.length
+      ? CalendarTool._resizeSheetToSlotCount(existingSheet, preset.cols * preset.rows)
+      : (CalendarTool._buildSheetPlan(state, preset)?.[0] ?? null);
 
     mainPage.innerHTML = '';
     if (sheet) {
