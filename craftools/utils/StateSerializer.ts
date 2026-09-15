@@ -36,6 +36,29 @@ export interface PageState {
    * page-level config the same way they already do for elements.
    */
   dataset: Record<string, string>;
+  /**
+   * outerHTML of the page's own top-level `.craftools-grid-container`
+   * (CalendarTool.ts's generated calendar sheet, AlbumWizard.ts's photo
+   * grid), if it has one -- undefined otherwise. This serializer only
+   * ever WALKS `craftools-element` descendants below; a grid container's
+   * own wrapper markup (`.craftools-grid-cell`s, CalendarTool's plain
+   * generated calendar cards which aren't craftools-elements at all) is
+   * otherwise invisible to it. Harmless for an in-session reconcile() --
+   * that path never touches a page's non-craftools-element children, so
+   * ambient grid markup just sits there undisturbed across undo/redo --
+   * but reconcile() building a page from scratch (a `.craftools` project
+   * import into a session that doesn't have this page's ctId yet) used to
+   * produce a completely blank page for a generated calendar (which has
+   * ZERO real craftools-elements anywhere in it) with no way to recover.
+   * Any craftools-element nested INSIDE this snapshot (Album's own photo
+   * slots) keeps its real `data-ct-id`, so reconcile()'s normal
+   * elements-array loop below still finds and updates it in place instead
+   * of creating a duplicate -- only the ambient wrapper shell is captured
+   * this way, not a page's actual editable content, so this doesn't
+   * reintroduce the "store the whole page as an HTML string" RAM cost
+   * this class was rewritten to avoid.
+   */
+  gridContainerHTML?: string;
 }
 
 export interface EditorState {
@@ -67,13 +90,16 @@ export class StateSerializer {
         if (val !== undefined) pageDataset[key] = val;
       }
 
+      const gridContainer = pageHtmlEl.querySelector<HTMLElement>(':scope > .craftools-grid-container');
+
       const pageState: PageState = {
         id: pageHtmlEl.dataset.ctId,
         cssText: pageHtmlEl.style.cssText,
         elements: [],
         dataset: pageDataset,
+        gridContainerHTML: gridContainer ? gridContainer.outerHTML : undefined,
       };
-      
+
       pageHtmlEl.querySelectorAll('craftools-element').forEach((el: Element) => {
         const htmlEl = el as HTMLElement;
         if (!htmlEl.dataset.ctId) {
@@ -172,11 +198,21 @@ export class StateSerializer {
         pageEl.className = 'craftools-page';
         pageEl.dataset.ctId = effectiveId;
 
-        // Pages usually have a specific structure, let's ensure the default empty content div exists
-        // However, most of the time pages aren't deleted, just elements are.
-        const pageContent = document.createElement('div');
-        pageContent.style.cssText = 'display: flex; align-items: center; justify-content: center; height: 100%; color: var(--text-muted); font-size: 14px;';
-        pageEl.appendChild(pageContent);
+        if (pageState.gridContainerHTML) {
+          // Restore the generated grid (Calendar/Album) BEFORE the normal
+          // elements loop below runs -- any craftools-element nested in it
+          // (Album's own photo slots) is then found by that loop's own
+          // `pageEl.querySelectorAll('craftools-element')` scan (which
+          // walks all descendants, not just direct children) and updated
+          // in place via its preserved ctId, instead of being duplicated.
+          pageEl.innerHTML = pageState.gridContainerHTML;
+        } else {
+          // Pages usually have a specific structure, let's ensure the default empty content div exists
+          // However, most of the time pages aren't deleted, just elements are.
+          const pageContent = document.createElement('div');
+          pageContent.style.cssText = 'display: flex; align-items: center; justify-content: center; height: 100%; color: var(--text-muted); font-size: 14px;';
+          pageEl.appendChild(pageContent);
+        }
 
         // Connect the page to the live document RIGHT AWAY (final position
         // gets sorted out by the reordering pass below -- moving an
