@@ -67,8 +67,10 @@ export const CALENDAR_THEME_KEY_PATHS: Record<string, readonly string[]> = {
   monthBarBold: ['titleBar', 'bold'], monthBarItalic: ['titleBar', 'italic'], monthBarUnderline: ['titleBar', 'underline'],
   monthBarTextColor: ['titleBar', 'color'],
   monthBarBg: ['titleBar', 'bg'],
-  monthBarPadding: ['titleBar', 'padding'],
+  monthBarPaddingTop: ['titleBar', 'padding', 'top'], monthBarPaddingRight: ['titleBar', 'padding', 'right'],
+  monthBarPaddingBottom: ['titleBar', 'padding', 'bottom'], monthBarPaddingLeft: ['titleBar', 'padding', 'left'],
   monthBarSplitMonthYear: ['titleBar', 'splitMonthYear'],
+  monthBarShowYear: ['titleBar', 'showYear'],
   monthBarRadiusTL: ['titleBar', 'radius', 'tl'], monthBarRadiusTR: ['titleBar', 'radius', 'tr'],
   monthBarRadiusBR: ['titleBar', 'radius', 'br'], monthBarRadiusBL: ['titleBar', 'radius', 'bl'],
 
@@ -88,7 +90,12 @@ export const CALENDAR_THEME_KEY_PATHS: Record<string, readonly string[]> = {
   dayHeaderLetterSize: ['weekHeader', 'letterSize'],
   dayHeaderLetterRadiusTL: ['weekHeader', 'letterRadius', 'tl'], dayHeaderLetterRadiusTR: ['weekHeader', 'letterRadius', 'tr'],
   dayHeaderLetterRadiusBR: ['weekHeader', 'letterRadius', 'br'], dayHeaderLetterRadiusBL: ['weekHeader', 'letterRadius', 'bl'],
-  dayHeaderPadding: ['weekHeader', 'padding'],
+  dayHeaderPaddingTop: ['weekHeader', 'padding', 'top'], dayHeaderPaddingRight: ['weekHeader', 'padding', 'right'],
+  dayHeaderPaddingBottom: ['weekHeader', 'padding', 'bottom'], dayHeaderPaddingLeft: ['weekHeader', 'padding', 'left'],
+  dayHeaderWeekendEnabled: ['weekHeader', 'weekendEnabled'],
+  dayHeaderWeekendTarget: ['weekHeader', 'weekendTarget'],
+  dayHeaderWeekendColor: ['weekHeader', 'weekendColor'],
+  dayHeaderWeekendBg: ['weekHeader', 'weekendBg'],
 
   daysTableFont: ['dayNumbers', 'font'],
   daysTableFontSize: ['dayNumbers', 'fontSize'],
@@ -110,7 +117,8 @@ export const CALENDAR_THEME_KEY_PATHS: Record<string, readonly string[]> = {
   daysTableBorderColor: ['dayNumbers', 'innerBorderColor'],
   daysTableRadiusTL: ['dayNumbers', 'radius', 'tl'], daysTableRadiusTR: ['dayNumbers', 'radius', 'tr'],
   daysTableRadiusBR: ['dayNumbers', 'radius', 'br'], daysTableRadiusBL: ['dayNumbers', 'radius', 'bl'],
-  daysTablePadding: ['dayNumbers', 'padding'],
+  daysTablePaddingTop: ['dayNumbers', 'padding', 'top'], daysTablePaddingRight: ['dayNumbers', 'padding', 'right'],
+  daysTablePaddingBottom: ['dayNumbers', 'padding', 'bottom'], daysTablePaddingLeft: ['dayNumbers', 'padding', 'left'],
   weekendBg: ['weekendBg'],
 
   holidaysFont: ['holidays', 'font'],
@@ -121,7 +129,8 @@ export const CALENDAR_THEME_KEY_PATHS: Record<string, readonly string[]> = {
   holidaysBg: ['holidays', 'bg'],
   holidaysRadiusTL: ['holidays', 'radius', 'tl'], holidaysRadiusTR: ['holidays', 'radius', 'tr'],
   holidaysRadiusBR: ['holidays', 'radius', 'br'], holidaysRadiusBL: ['holidays', 'radius', 'bl'],
-  holidaysPadding: ['holidays', 'padding'],
+  holidaysPaddingTop: ['holidays', 'padding', 'top'], holidaysPaddingRight: ['holidays', 'padding', 'right'],
+  holidaysPaddingBottom: ['holidays', 'padding', 'bottom'], holidaysPaddingLeft: ['holidays', 'padding', 'left'],
 
   moonFont: ['moonPhases', 'font'],
   moonFontSize: ['moonPhases', 'fontSize'],
@@ -131,7 +140,9 @@ export const CALENDAR_THEME_KEY_PATHS: Record<string, readonly string[]> = {
   moonBg: ['moonPhases', 'bg'],
   moonRadiusTL: ['moonPhases', 'radius', 'tl'], moonRadiusTR: ['moonPhases', 'radius', 'tr'],
   moonRadiusBR: ['moonPhases', 'radius', 'br'], moonRadiusBL: ['moonPhases', 'radius', 'bl'],
-  moonPadding: ['moonPhases', 'padding'],
+  moonPaddingTop: ['moonPhases', 'padding', 'top'], moonPaddingRight: ['moonPhases', 'padding', 'right'],
+  moonPaddingBottom: ['moonPhases', 'padding', 'bottom'], moonPaddingLeft: ['moonPhases', 'padding', 'left'],
+  moonPosition: ['moonPhases', 'position'],
 };
 
 /**
@@ -155,15 +166,15 @@ export const CALENDAR_THEME_KEY_PATHS: Record<string, readonly string[]> = {
  *   quickFontSize             -> every OTHER text's font size (day header +
  *                                day numbers)
  *   quickHolidayMoonFontSize -> the holidays-box and moon-phases font sizes
- *   quickPadding              -> the INNER padding of each of the 5
- *                                content-bearing sections (month bar, day
- *                                header, days table, holidays box, moon
+ *   quickPadding              -> all 4 sides of the INNER padding of each of
+ *                                the 5 content-bearing sections (month bar,
+ *                                day header, days table, holidays box, moon
  *                                phases box) at once -- deliberately NOT a
  *                                single whole-card padding: each section
- *                                keeps its own independent inset, same as
- *                                editing monthBarPadding/dayHeaderPadding/
- *                                daysTablePadding/holidaysPadding/
- *                                moonPadding one at a time in their own
+ *                                keeps its own independent per-side inset,
+ *                                same as editing monthBarPaddingTop/-Right/
+ *                                -Bottom/-Left (and the other 4 sections'
+ *                                own equivalents) one at a time in their own
  *                                detailed sections would.
  *
  * Quick styles and the 5 detailed sections write through the exact SAME
@@ -182,7 +193,13 @@ export const QUICK_STYLE_TARGETS: Record<string, readonly string[]> = {
   quickTitleFontSize:       ['monthBarFontSize'],
   quickFontSize:            ['dayHeaderFontSize', 'daysTableFontSize'],
   quickHolidayMoonFontSize: ['holidaysFontSize', 'moonFontSize'],
-  quickPadding:             ['monthBarPadding', 'dayHeaderPadding', 'daysTablePadding', 'holidaysPadding', 'moonPadding'],
+  quickPadding:             [
+    'monthBarPaddingTop', 'monthBarPaddingRight', 'monthBarPaddingBottom', 'monthBarPaddingLeft',
+    'dayHeaderPaddingTop', 'dayHeaderPaddingRight', 'dayHeaderPaddingBottom', 'dayHeaderPaddingLeft',
+    'daysTablePaddingTop', 'daysTablePaddingRight', 'daysTablePaddingBottom', 'daysTablePaddingLeft',
+    'holidaysPaddingTop', 'holidaysPaddingRight', 'holidaysPaddingBottom', 'holidaysPaddingLeft',
+    'moonPaddingTop', 'moonPaddingRight', 'moonPaddingBottom', 'moonPaddingLeft',
+  ],
 };
 
 /**

@@ -49,6 +49,8 @@ I18n.addTranslations('calendarStyle', {
         sectionPadding: "Espaçamento interno",
 
         splitMonthYear: "Separar mês e ano nas extremidades",
+        monthBarDisplay: "Exibição",
+        showYear:        "Exibir o ano junto ao mês",
 
         letterShape:      "Círculo ao redor da letra",
         letterBackground: "Fundo do círculo",
@@ -63,8 +65,18 @@ I18n.addTranslations('calendarStyle', {
         otherMonthColor:    "Cor dos dias de outros meses",
         weekendBackground:  "Fundo de fim de semana",
 
+        weekendLetter:        "Fim de Semana",
+        weekendLetterEnabled: "Estilo diferente para o(s) dia(s) de fim de semana",
+        weekendTarget:        "Aplicar em",
+        weekendBoth:          "Sábado e Domingo",
+        weekendSaturday:      "Só Sábado",
+        weekendSunday:        "Só Domingo",
+
         holidays:    "Feriados",
         moonPhases:  "Fases da Lua",
+        moonPosition:       "Posição das fases da lua",
+        moonPositionBelow:  "Abaixo do calendário",
+        moonPositionGrid:   "Nos espaços em branco da grade de dias",
     },
     "en": {
         sectionQuickStyle:   "Quick Styles",
@@ -109,6 +121,8 @@ I18n.addTranslations('calendarStyle', {
         sectionPadding: "Inner spacing",
 
         splitMonthYear: "Split month and year to opposite ends",
+        monthBarDisplay: "Display",
+        showYear:        "Show the year next to the month",
 
         letterShape:      "Circle around letter",
         letterBackground: "Circle background",
@@ -123,8 +137,18 @@ I18n.addTranslations('calendarStyle', {
         otherMonthColor:    "Other-month days color",
         weekendBackground:  "Weekend background",
 
+        weekendLetter:        "Weekend",
+        weekendLetterEnabled: "Different style for the weekend day(s)",
+        weekendTarget:        "Apply to",
+        weekendBoth:          "Saturday and Sunday",
+        weekendSaturday:      "Saturday only",
+        weekendSunday:        "Sunday only",
+
         holidays:    "Holidays",
         moonPhases:  "Moon Phases",
+        moonPosition:       "Moon phases position",
+        moonPositionBelow:  "Below the calendar",
+        moonPositionGrid:   "In the days grid's blank space",
     },
     "es": {
         sectionQuickStyle:   "Estilos Rápidos",
@@ -169,6 +193,8 @@ I18n.addTranslations('calendarStyle', {
         sectionPadding: "Espaciado interno",
 
         splitMonthYear: "Separar mes y año en los extremos",
+        monthBarDisplay: "Visualización",
+        showYear:        "Mostrar el año junto al mes",
 
         letterShape:      "Círculo alrededor de la letra",
         letterBackground: "Fondo del círculo",
@@ -183,7 +209,17 @@ I18n.addTranslations('calendarStyle', {
         otherMonthColor:    "Color de días de otros meses",
         weekendBackground:  "Fondo de fin de semana",
 
+        weekendLetter:        "Fin de Semana",
+        weekendLetterEnabled: "Estilo diferente para el/los día(s) de fin de semana",
+        weekendTarget:        "Aplicar a",
+        weekendBoth:          "Sábado y Domingo",
+        weekendSaturday:      "Solo Sábado",
+        weekendSunday:        "Solo Domingo",
+
         holidays:    "Feriados",
         moonPhases:  "Fases de la Luna",
+        moonPosition:       "Posición de las fases de la luna",
+        moonPositionBelow:  "Debajo del calendario",
+        moonPositionGrid:   "En los espacios en blanco de la cuadrícula",
     }
 });

@@ -33,6 +33,23 @@ const MOON_LABELS_PT: Record<string, string> = { nova: 'NOVA', crescente: 'CRESC
 export interface RadiusCorners { tl?: number; tr?: number; br?: number; bl?: number; }
 
 /**
+ * Independent per-side inner padding (top/right/bottom/left) -- mirrors
+ * RadiusCorners' shape/rationale above, but for `padding` instead of
+ * `border-radius`: CSS's own `padding` shorthand order (top right bottom
+ * left, clockwise from the top) is unambiguous, unlike border-radius, so
+ * `_paddingCss()` below just emits the 4 values in that order directly.
+ *
+ * Replaces every section's old single `padding?: number` (uniform on all 4
+ * sides) -- `mergeTheme()`'s `_normalizePadding()` accepts a legacy bare
+ * number (or a partial object) and expands it to a full PaddingSides,
+ * so every previously-saved CalendarState/theme (page-stashed JSON,
+ * MiniCalendarTool.ts's `_craftoolsMeta.theme`, VariablePanel.ts's
+ * miniCalendar binding) keeps rendering with the same visual weight it
+ * always had, just now individually editable per side.
+ */
+export interface PaddingSides { top?: number; right?: number; bottom?: number; left?: number; }
+
+/**
  * `titleBar.bg`, `cellBg`, `weekendBg`, `weekHeader.letterBg`,
  * `dayNumbers.cellBg`, `holidays.bg` and `moonPhases.bg` are all
  * "resolvable" fields: they accept anything utils/ColorPickerUI.ts's
@@ -69,10 +86,16 @@ export interface CalendarTheme {
      * exposed here).
      */
     splitMonthYear?: boolean;
+    /** When false, only the month name is shown ("JANEIRO" instead of
+     * "JANEIRO 2027") -- ignored (the year is always hidden) if `false`;
+     * defaults to true, matching the original always-shows-year look.
+     * Independent of `splitMonthYear`, which just changes HOW month+year
+     * are laid out when both are shown, not whether the year shows at all. */
+    showYear?: boolean;
     radius?: RadiusCorners;
-    /** Inner padding (px) of the title bar's own content -- 0 (default)
-     * matches the original edge-to-edge look. */
-    padding?: number;
+    /** Inner padding (px), independently per side -- see PaddingSides'
+     * own doc comment. */
+    padding?: PaddingSides;
   };
   weekHeader?: {
     bg?: string; color?: string; font?: string; fontSize?: number;
@@ -81,9 +104,9 @@ export interface CalendarTheme {
     align?: 'left' | 'center' | 'right';
     innerBorderWidth?: number; innerBorderStyle?: string; innerBorderColor?: string;
     radius?: RadiusCorners;
-    /** Inner padding (px) of the day-header row's own content -- 0 (default)
-     * matches the original edge-to-edge look. */
-    padding?: number;
+    /** Inner padding (px), independently per side -- see PaddingSides'
+     * own doc comment. */
+    padding?: PaddingSides;
     /**
      * When true, each weekday letter (D/S/T/Q/Q/S/S) paints inside its own
      * fixed-size inner box (`letterBg`/`letterRadius`/`letterSize`) instead
@@ -96,6 +119,21 @@ export interface CalendarTheme {
     letterRadius?: RadiusCorners;
     /** Width/height (px) of the per-letter shape box. */
     letterSize?: number;
+    /**
+     * Distinct look for the weekend letter(s) in this row (independent of
+     * the days-GRID's own `weekendBg`, further down) -- `weekendEnabled`
+     * gates the whole group, `weekendTarget` picks which day(s) count as
+     * "weekend" for this override (matches this row's own letter order,
+     * which already accounts for `CalendarOptions.weekStart`), and
+     * `weekendColor`/`weekendBg` paint over the matching letter's own text
+     * color / background (or its circle background, when `letterShape` is
+     * on) -- everything else about that letter (font, size, bold, etc.)
+     * stays whatever the row's own fields already say.
+     */
+    weekendEnabled?: boolean;
+    weekendTarget?: 'saturday' | 'sunday' | 'both';
+    weekendColor?: string;
+    weekendBg?: string;
   };
   /**
    * `cellStyleEnabled` gates the whole per-day-cell background/border/radius
@@ -129,17 +167,32 @@ export interface CalendarTheme {
     otherMonthShow?: boolean;
     otherMonthColor?: string;
     otherMonthBorderWidth?: number; otherMonthBorderStyle?: string; otherMonthBorderColor?: string;
-    /** Inner padding (px) of the days grid's own content, i.e. the space
-     * between the grid's outer edge and its 7 day columns -- 0 (default)
-     * matches the original edge-to-edge look. */
-    padding?: number;
+    /** Inner padding (px), independently per side -- see PaddingSides'
+     * own doc comment. */
+    padding?: PaddingSides;
   };
-  /** `padding` (0 (default) matches the original edge-to-edge look) -- see
-   * titleBar/weekHeader/dayNumbers' own `padding` fields above, extended
-   * here to cover this box too (quickPadding's fan-out -- see
-   * CalendarThemeKeyPaths.ts's QUICK_STYLE_TARGETS -- now includes it). */
-  holidays?: { color?: string; font?: string; fontSize?: number; bold?: boolean; italic?: boolean; underline?: boolean; align?: 'left' | 'center' | 'right'; bg?: string; radius?: RadiusCorners; padding?: number };
-  moonPhases?: { color?: string; font?: string; fontSize?: number; bold?: boolean; italic?: boolean; underline?: boolean; align?: 'left' | 'center' | 'right'; bg?: string; radius?: RadiusCorners; padding?: number };
+  /** `padding` -- see titleBar/weekHeader/dayNumbers' own `padding` fields
+   * above, extended here to cover this box too (quickPadding's fan-out --
+   * see CalendarThemeKeyPaths.ts's QUICK_STYLE_TARGETS -- now includes it). */
+  holidays?: { color?: string; font?: string; fontSize?: number; bold?: boolean; italic?: boolean; underline?: boolean; align?: 'left' | 'center' | 'right'; bg?: string; radius?: RadiusCorners; padding?: PaddingSides };
+  moonPhases?: {
+    color?: string; font?: string; fontSize?: number; bold?: boolean; italic?: boolean; underline?: boolean; align?: 'left' | 'center' | 'right'; bg?: string; radius?: RadiusCorners; padding?: PaddingSides;
+    /**
+     * Where the moon-phases list renders: `'below'` (default) keeps it in
+     * its own box under the days grid, same as always. `'grid'` instead
+     * tries to tuck it into the days grid's OWN leading/trailing blank
+     * cells (the empty spacers before day 1 / after the month's last day)
+     * by merging them into one wide cell -- only when that run of blanks
+     * is at least 4 cells long (see buildCardHtml()'s own MIN_BLANK_RUN_
+     * FOR_MOONS), and only when "other month days" (`dayNumbers.
+     * otherMonthShow`) is off, since those blanks show real prev/next
+     * -month day numbers instead when it's on. Falls back to `'below'`
+     * silently whenever no eligible run of blanks exists (e.g. every month
+     * whose blank runs are all under 4 cells), so turning this on never
+     * risks losing the moon phases entirely.
+     */
+    position?: 'below' | 'grid';
+  };
   cellBg?: string;
   cellBorder?: { width?: number; style?: string; color?: string };
   /** Radius of the outer card (the whole `.cal-month-card` container). */
@@ -221,6 +274,11 @@ export interface CalendarOptions {
 
 export class CalendarRenderer {
 
+  /** Minimum length of a leading/trailing blank-cell run in the days grid
+   * for CalendarTheme.moonPhases.position:'grid' to use it -- see that
+   * field's own doc comment and buildCardHtml()'s `moonPlacement` logic. */
+  static readonly MIN_BLANK_RUN_FOR_MOONS = 4;
+
   static defaultTheme(): CalendarTheme {
       return {
           titleBar: {
@@ -229,22 +287,25 @@ export class CalendarRenderer {
               // `fontWeight: 700` look now that it's a real toggle instead
               // of a fixed value.
               bold: true, italic: false, underline: false,
-              // padding defaults to 2 (not 0, unlike weekHeader/dayNumbers
-              // below) -- the title bar always had a small hardcoded
-              // `padding:2px 6px` before this field existed; keeping a
-              // non-zero default here means every EXISTING saved calendar
-              // (whose theme has no titleBar.padding of its own, so
-              // mergeTheme() falls back to this default) still shows text
-              // pulled in from the bar's edge instead of suddenly sitting
-              // flush against it.
-              align: 'center', splitMonthYear: false, radius: {}, padding: 2,
+              align: 'center', splitMonthYear: false, showYear: true, radius: {},
+              // padding defaults to 2 on all sides (not 0, unlike
+              // weekHeader/dayNumbers below) -- the title bar always had a
+              // small hardcoded `padding:2px 6px` before this field
+              // existed; keeping a non-zero default here means every
+              // EXISTING saved calendar (whose theme has no titleBar.padding
+              // of its own, so mergeTheme() falls back to this default)
+              // still shows text pulled in from the bar's edge instead of
+              // suddenly sitting flush against it.
+              padding: { top: 2, right: 2, bottom: 2, left: 2 },
           },
           weekHeader: {
               bg: '#1a1a1a', color: '#ffffff', font: 'DM Sans', fontSize: 5, align: 'center',
               bold: false, italic: false, underline: false,
               innerBorderWidth: 0, innerBorderStyle: 'solid', innerBorderColor: '#ffffff',
               radius: {}, letterShape: false, letterBg: '#ffffff',
-              letterRadius: { tl: 999, tr: 999, br: 999, bl: 999 }, letterSize: 18, padding: 0,
+              letterRadius: { tl: 999, tr: 999, br: 999, bl: 999 }, letterSize: 18,
+              padding: { top: 0, right: 0, bottom: 0, left: 0 },
+              weekendEnabled: false, weekendTarget: 'both', weekendColor: '#e11d2e', weekendBg: '',
           },
           dayNumbers: {
               color: '#1a1a1a', sundayColor: '#e11d2e', font: 'DM Sans', fontSize: 5.5, rowGap: 0, colGap: 0, align: 'center',
@@ -253,13 +314,13 @@ export class CalendarRenderer {
               innerBorderWidth: 0, innerBorderStyle: 'solid', innerBorderColor: '#cccccc', radius: {},
               otherMonthShow: false, otherMonthColor: '#c0c0c0',
               otherMonthBorderWidth: 0, otherMonthBorderStyle: 'solid', otherMonthBorderColor: '#e0e0e0',
-              padding: 0,
+              padding: { top: 0, right: 0, bottom: 0, left: 0 },
           },
-          // padding: 2 preserves the original hardcoded `padding:1px 2px`
-          // box's visual weight as a single uniform value (see the
+          // padding defaults to 2 on all sides, preserving the original
+          // hardcoded `padding:1px 2px` box's visual weight (see the
           // `padding` field's own doc comment above).
-          holidays: { color: '#e11d2e', font: 'DM Sans', fontSize: 3.2, bold: false, italic: false, underline: false, align: 'center', bg: '', radius: {}, padding: 2 },
-          moonPhases: { color: '#1a1a1a', font: 'DM Sans', fontSize: 3.2, bold: false, italic: false, underline: false, align: 'center', bg: '', radius: {}, padding: 2 },
+          holidays: { color: '#e11d2e', font: 'DM Sans', fontSize: 3.2, bold: false, italic: false, underline: false, align: 'center', bg: '', radius: {}, padding: { top: 2, right: 2, bottom: 2, left: 2 } },
+          moonPhases: { color: '#1a1a1a', font: 'DM Sans', fontSize: 3.2, bold: false, italic: false, underline: false, align: 'center', bg: '', radius: {}, padding: { top: 2, right: 2, bottom: 2, left: 2 }, position: 'below' },
           cellBg: '#ffffff',
           cellBorder: { width: 1, style: 'dashed', color: '#cccccc' },
           cardRadius: {},
@@ -270,19 +331,49 @@ export class CalendarRenderer {
       };
   }
 
+  /**
+   * Expands a section's `padding` field to a full PaddingSides object,
+   * accepting a legacy bare `number` (every value saved before this field
+   * became per-side) by applying it to all 4 sides, a partial object
+   * (missing sides fall back to `def`'s own matching side), or `undefined`
+   * (falls back to `def` entirely).
+   */
+  private static _normalizePadding(value: unknown, def: PaddingSides = {}): PaddingSides {
+      if (typeof value === 'number') return { top: value, right: value, bottom: value, left: value };
+      if (value && typeof value === 'object') return { ...def, ...(value as PaddingSides) };
+      return def;
+  }
+
   static mergeTheme(theme?: CalendarTheme): Required<CalendarTheme> {
       const base = this.defaultTheme() as Required<CalendarTheme>;
       if (!theme) return base;
       return {
-          titleBar: { ...base.titleBar, ...(theme.titleBar || {}), radius: { ...base.titleBar.radius, ...(theme.titleBar?.radius || {}) } },
+          titleBar: {
+              ...base.titleBar, ...(theme.titleBar || {}),
+              radius: { ...base.titleBar.radius, ...(theme.titleBar?.radius || {}) },
+              padding: this._normalizePadding(theme.titleBar?.padding, base.titleBar.padding),
+          },
           weekHeader: {
               ...base.weekHeader, ...(theme.weekHeader || {}),
               radius: { ...base.weekHeader.radius, ...(theme.weekHeader?.radius || {}) },
               letterRadius: { ...base.weekHeader.letterRadius, ...(theme.weekHeader?.letterRadius || {}) },
+              padding: this._normalizePadding(theme.weekHeader?.padding, base.weekHeader.padding),
           },
-          dayNumbers: { ...base.dayNumbers, ...(theme.dayNumbers || {}), radius: { ...base.dayNumbers.radius, ...(theme.dayNumbers?.radius || {}) } },
-          holidays: { ...base.holidays, ...(theme.holidays || {}), radius: { ...base.holidays.radius, ...(theme.holidays?.radius || {}) } },
-          moonPhases: { ...base.moonPhases, ...(theme.moonPhases || {}), radius: { ...base.moonPhases.radius, ...(theme.moonPhases?.radius || {}) } },
+          dayNumbers: {
+              ...base.dayNumbers, ...(theme.dayNumbers || {}),
+              radius: { ...base.dayNumbers.radius, ...(theme.dayNumbers?.radius || {}) },
+              padding: this._normalizePadding(theme.dayNumbers?.padding, base.dayNumbers.padding),
+          },
+          holidays: {
+              ...base.holidays, ...(theme.holidays || {}),
+              radius: { ...base.holidays.radius, ...(theme.holidays?.radius || {}) },
+              padding: this._normalizePadding(theme.holidays?.padding, base.holidays.padding),
+          },
+          moonPhases: {
+              ...base.moonPhases, ...(theme.moonPhases || {}),
+              radius: { ...base.moonPhases.radius, ...(theme.moonPhases?.radius || {}) },
+              padding: this._normalizePadding(theme.moonPhases?.padding, base.moonPhases.padding),
+          },
           cellBg: theme.cellBg || base.cellBg,
           cellBorder: { ...base.cellBorder, ...(theme.cellBorder || {}) },
           cardRadius: { ...base.cardRadius, ...(theme.cardRadius || {}) },
@@ -354,6 +445,18 @@ export class CalendarRenderer {
       // month starting on Sunday needs 6 leading blanks instead of 0 --
       // shift the 0-6 range by -1 (mod 7) to re-anchor it on Monday=0.
       const leadingEmpty = weekStartsMonday ? (startWeekday + 6) % 7 : startWeekday;
+      // Trailing blank cells after the month's last day -- computed
+      // regardless of `otherMonthShow` (unlike before, where this was only
+      // ever computed inside the `if (otherShow)` branch further down)
+      // since deciding whether the moon phases can use this blank space
+      // (see `moonPlacement` below) needs to know its size either way.
+      const trailingEmpty = (7 - ((leadingEmpty + daysInMonth) % 7)) % 7;
+      // See CalendarTheme.dayNumbers.otherMonthShow's own doc comment --
+      // hoisted above the "other month" cell-building block further down
+      // since `moonPlacement` (right below) needs it first: the days
+      // grid's leading/trailing blanks can only host the moon phases when
+      // they're actually blank, i.e. when "other month" days are OFF.
+      const otherShow = !!t.dayNumbers.otherMonthShow;
 
       const holidays = BrazilianHolidays.getHolidaysForMonth(year, month);
       const holidayByDay = new Map(holidays.map((h: any) => [h.day, h.name]));
@@ -370,6 +473,31 @@ export class CalendarRenderer {
           holidays,
           BrazilianCommemorativeDates.getMainCommemorationsForMonth(year, month),
       );
+
+      // Moon phases: computed here (rather than inline further down, where
+      // it used to live inside `if (parts.moonBox)`) because deciding WHERE
+      // they render (below the card, as always, vs. tucked into the days
+      // grid's own leading/trailing blank run -- CalendarTheme.moonPhases
+      // .position) has to happen before the days-grid cells are built, so
+      // the leading/trailing loops below know whether to collapse their
+      // blanks into one moon-hosting cell instead of plain empty spacers.
+      //
+      // Only ONE side hosts the full moon list (never split across both) --
+      // whichever eligible run is bigger, so the symbols have the most
+      // room to lay out without wrapping awkwardly. "Eligible" requires
+      // BOTH `otherMonthShow` being off (those blanks show real prev/next
+      // -month day numbers when it's on, so they're not actually blank)
+      // and the run being at least MIN_BLANK_RUN_FOR_MOONS cells long --
+      // shorter runs fall back to the normal below-the-card box instead of
+      // squeezing 4 moon-phase entries into 1-3 narrow cells.
+      const moonPhasesList = parts.moonBox ? MoonPhases.getMoonPhasesForMonth(year, month) : [];
+      const wantMoonInGrid = t.moonPhases.position === 'grid' && moonPhasesList.length > 0 && !otherShow;
+      const eligibleLeadingForMoons = wantMoonInGrid && leadingEmpty >= this.MIN_BLANK_RUN_FOR_MOONS;
+      const eligibleTrailingForMoons = wantMoonInGrid && trailingEmpty >= this.MIN_BLANK_RUN_FOR_MOONS;
+      const moonPlacement: 'below' | 'leading' | 'trailing' =
+          eligibleLeadingForMoons && eligibleTrailingForMoons
+              ? (leadingEmpty >= trailingEmpty ? 'leading' : 'trailing')
+              : eligibleLeadingForMoons ? 'leading' : eligibleTrailingForMoons ? 'trailing' : 'below';
 
       // Per-day-cell border/radius/background. Previously ALL of these were
       // gated behind the `cellStyleEnabled` toggle, so setting a cell
@@ -390,8 +518,8 @@ export class CalendarRenderer {
       // .otherMonthShow). When shown they render the real prev/next-month day
       // number styled with otherMonthColor + its own border; when hidden they
       // are blank spacers with NO styling -- so a per-day cell border isn't
-      // painted on cells that aren't real days of this month.
-      const otherShow = !!t.dayNumbers.otherMonthShow;
+      // painted on cells that aren't real days of this month. (`otherShow`
+      // itself is computed earlier, above `moonPlacement`, which needs it too.)
       const otherColor = t.dayNumbers.otherMonthColor || '#c0c0c0';
       const otherBorderCss = (t.dayNumbers.otherMonthBorderWidth > 0)
           ? `border:${t.dayNumbers.otherMonthBorderWidth}px ${this._esc(t.dayNumbers.otherMonthBorderStyle)} ${this._esc(t.dayNumbers.otherMonthBorderColor)}; box-sizing:border-box;`
@@ -400,14 +528,34 @@ export class CalendarRenderer {
       const otherCell = (n: number): string =>
           `<span style="display:flex; align-items:center; justify-content:${this._justify(t.dayNumbers.align)}; box-sizing:border-box; color:${this._esc(otherColor)}; font-weight:400; ${otherCellExtra}">${n}</span>`;
 
+      // Renders the moon-phases list as ONE grid item spanning `span`
+      // columns -- used by the leading/trailing blank-run branches below
+      // when `moonPlacement` picked one of them (CalendarTheme.moonPhases
+      // .position:'grid'). Deliberately mirrors the below-the-card
+      // `.cal-moons` box's own styling (same color/font/padding/background/
+      // radius fields) so switching `position` back and forth looks like
+      // the same content just relocated, not a different style.
+      const moonGridCellHtml = (span: number): string => {
+          const moonBgCss = moonBgResolved ? `background:${this._esc(moonBgResolved)};` : '';
+          return `<div style="grid-column:span ${span}; display:flex; align-items:center; justify-content:${this._justify(t.moonPhases.align)}; flex-wrap:wrap; gap:2px; overflow:hidden; color:${this._esc(t.moonPhases.color)}; font-family:'${this._esc(t.moonPhases.font)}', sans-serif; ${this._fontStyleCss(t.moonPhases)} font-size:${t.moonPhases.fontSize}pt; ${this._paddingCss(t.moonPhases.padding)} box-sizing:border-box; ${moonBgCss} ${this._radiusCss(t.moonPhases.radius)}">
+              ${moonPhasesList.map((p: any) => `<span style="white-space:nowrap;">${MOON_SYMBOLS[p.phase] || ''} ${String(p.day).padStart(2, '0')} <span style="font-size:0.8em;">${MOON_LABELS_PT[p.phase] || ''}</span></span>`).join('')}
+          </div>`;
+      };
+
       const highlight = options.highlight;
       let cells = '';
-      // Leading cells: trailing days of the previous month.
+      // Leading cells: trailing days of the previous month -- collapsed
+      // into ONE moon-hosting cell instead when `moonPlacement === 'leading'`
+      // (see its own doc comment above); otherwise unchanged.
       const prevMonthDays = new Date(year, month - 1, 0).getDate();
-      for (let i = 0; i < leadingEmpty; i++) {
-          cells += otherShow
-              ? otherCell(prevMonthDays - leadingEmpty + 1 + i)
-              : `<span style="display:flex;"></span>`;
+      if (moonPlacement === 'leading') {
+          cells += moonGridCellHtml(leadingEmpty);
+      } else {
+          for (let i = 0; i < leadingEmpty; i++) {
+              cells += otherShow
+                  ? otherCell(prevMonthDays - leadingEmpty + 1 + i)
+                  : `<span style="display:flex;"></span>`;
+          }
       }
       for (let day = 1; day <= daysInMonth; day++) {
           const weekday = (startWeekday + day - 1) % 7;
@@ -455,45 +603,54 @@ export class CalendarRenderer {
       }
 
       // Trailing cells: leading days of the next month, only rendered when
-      // "other month" days are shown (so the last week row is completed).
-      // Hidden mode adds nothing here -- matching the original look.
+      // "other month" days are shown (so the last week row is completed) --
+      // or, when `moonPlacement === 'trailing'`, collapsed into ONE
+      // moon-hosting cell instead (mutually exclusive with `otherShow`,
+      // since `moonPlacement` is never 'trailing' when it's on -- see its
+      // own doc comment above). Neither case adds anything otherwise,
+      // matching the original look.
       if (otherShow) {
-          const trailing = (7 - ((leadingEmpty + daysInMonth) % 7)) % 7;
-          for (let i = 1; i <= trailing; i++) cells += otherCell(i);
+          for (let i = 1; i <= trailingEmpty; i++) cells += otherCell(i);
+      } else if (moonPlacement === 'trailing') {
+          cells += moonGridCellHtml(trailingEmpty);
       }
 
       const daysGridHtml = parts.days ? `
-          <div class="cal-days-grid" style="display:grid; grid-template-columns:repeat(7, 1fr); font-family:'${this._esc(t.dayNumbers.font)}', sans-serif; ${t.dayNumbers.italic ? 'font-style:italic;' : ''} ${t.dayNumbers.underline ? 'text-decoration:underline;' : ''} font-size:${t.dayNumbers.fontSize}pt; line-height:1.25; flex:1; row-gap:${t.dayNumbers.rowGap || 0}px; column-gap:${t.dayNumbers.colGap || 0}px; padding:${t.dayNumbers.padding || 0}px; box-sizing:border-box;">
+          <div class="cal-days-grid" style="display:grid; grid-template-columns:repeat(7, 1fr); font-family:'${this._esc(t.dayNumbers.font)}', sans-serif; ${t.dayNumbers.italic ? 'font-style:italic;' : ''} ${t.dayNumbers.underline ? 'text-decoration:underline;' : ''} font-size:${t.dayNumbers.fontSize}pt; line-height:1.25; flex:1; row-gap:${t.dayNumbers.rowGap || 0}px; column-gap:${t.dayNumbers.colGap || 0}px; ${this._paddingCss(t.dayNumbers.padding)} box-sizing:border-box;">
               ${cells}
           </div>
       ` : '';
 
       const holidaysBgCss = holidaysBgResolved ? `background:${this._esc(holidaysBgResolved)};` : '';
       const holidaysHtml = (parts.holidaysBox && holidayBoxEntries.length)
-          ? `<div class="cal-holidays" style="color:${this._esc(t.holidays.color)}; font-family:'${this._esc(t.holidays.font)}', sans-serif; ${this._fontStyleCss(t.holidays)} font-size:${t.holidays.fontSize}pt; text-align:${this._esc(t.holidays.align || 'center')}; line-height:1.3; padding:${t.holidays.padding ?? 2}px; box-sizing:border-box; ${holidaysBgCss} ${this._radiusCss(t.holidays.radius)}">
+          ? `<div class="cal-holidays" style="color:${this._esc(t.holidays.color)}; font-family:'${this._esc(t.holidays.font)}', sans-serif; ${this._fontStyleCss(t.holidays)} font-size:${t.holidays.fontSize}pt; text-align:${this._esc(t.holidays.align || 'center')}; line-height:1.3; ${this._paddingCss(t.holidays.padding)} box-sizing:border-box; ${holidaysBgCss} ${this._radiusCss(t.holidays.radius)}">
               ${holidayBoxEntries.map((h: any) => this._esc(this._formatHolidayBoxEntry(h.days, h.name))).join(' &nbsp;&nbsp; ')}
              </div>`
           : '';
 
+      // Only rendered below the card when `moonPlacement` stayed 'below'
+      // (the default, and the automatic fallback whenever 'grid' has no
+      // eligible blank run to use) -- 'leading'/'trailing' already spliced
+      // the same content into the days grid itself, via `moonGridCellHtml()`
+      // above.
       let moonHtml = '';
-      if (parts.moonBox) {
-          const phases = MoonPhases.getMoonPhasesForMonth(year, month);
-          if (phases.length) {
-              const moonBgCss = moonBgResolved ? `background:${this._esc(moonBgResolved)};` : '';
-              moonHtml = `
-                  <div class="cal-moons" style="display:flex; justify-content:${this._justify(t.moonPhases.align)}; flex-wrap:wrap; color:${this._esc(t.moonPhases.color)}; font-family:'${this._esc(t.moonPhases.font)}', sans-serif; ${this._fontStyleCss(t.moonPhases)} font-size:${t.moonPhases.fontSize}pt; padding:${t.moonPhases.padding ?? 2}px; box-sizing:border-box; ${moonBgCss} ${this._radiusCss(t.moonPhases.radius)}">
-                      ${phases.map((p: any) => `<span style="white-space:nowrap;">${MOON_SYMBOLS[p.phase] || ''} ${String(p.day).padStart(2, '0')} <span style="font-size:0.8em;">${MOON_LABELS_PT[p.phase] || ''}</span></span>`).join('')}
-                  </div>
-              `;
-          }
+      if (parts.moonBox && moonPlacement === 'below' && moonPhasesList.length) {
+          const moonBgCss = moonBgResolved ? `background:${this._esc(moonBgResolved)};` : '';
+          moonHtml = `
+              <div class="cal-moons" style="display:flex; justify-content:${this._justify(t.moonPhases.align)}; flex-wrap:wrap; color:${this._esc(t.moonPhases.color)}; font-family:'${this._esc(t.moonPhases.font)}', sans-serif; ${this._fontStyleCss(t.moonPhases)} font-size:${t.moonPhases.fontSize}pt; ${this._paddingCss(t.moonPhases.padding)} box-sizing:border-box; ${moonBgCss} ${this._radiusCss(t.moonPhases.radius)}">
+                  ${moonPhasesList.map((p: any) => `<span style="white-space:nowrap;">${MOON_SYMBOLS[p.phase] || ''} ${String(p.day).padStart(2, '0')} <span style="font-size:0.8em;">${MOON_LABELS_PT[p.phase] || ''}</span></span>`).join('')}
+              </div>
+          `;
       }
 
-      const titleBarInner = t.titleBar.splitMonthYear
-          ? `<div style="display:flex; justify-content:space-between; align-items:center; width:100%;"><span>${MONTH_NAMES_PT[month - 1]}</span><span>${year}</span></div>`
-          : `${MONTH_NAMES_PT[month - 1]} ${year}`;
+      const titleBarInner = t.titleBar.showYear === false
+          ? `${MONTH_NAMES_PT[month - 1]}`
+          : t.titleBar.splitMonthYear
+              ? `<div style="display:flex; justify-content:space-between; align-items:center; width:100%;"><span>${MONTH_NAMES_PT[month - 1]}</span><span>${year}</span></div>`
+              : `${MONTH_NAMES_PT[month - 1]} ${year}`;
 
       const titleBarHtml = parts.header ? `
-              <div class="cal-title-bar" style="background:${this._esc(titleBarBg)}; color:${this._esc(t.titleBar.color)}; font-family:'${this._esc(t.titleBar.font)}', sans-serif; ${this._fontStyleCss(t.titleBar)} font-size:${t.titleBar.fontSize}pt; text-align:${this._esc(t.titleBar.align || 'center')}; padding:${t.titleBar.padding ?? 2}px; letter-spacing:0.3px; box-sizing:border-box; ${this._radiusCss(t.titleBar.radius)}">
+              <div class="cal-title-bar" style="background:${this._esc(titleBarBg)}; color:${this._esc(t.titleBar.color)}; font-family:'${this._esc(t.titleBar.font)}', sans-serif; ${this._fontStyleCss(t.titleBar)} font-size:${t.titleBar.fontSize}pt; text-align:${this._esc(t.titleBar.align || 'center')}; ${this._paddingCss(t.titleBar.padding)} letter-spacing:0.3px; box-sizing:border-box; ${this._radiusCss(t.titleBar.radius)}">
                   ${titleBarInner}
               </div>` : '';
 
@@ -505,19 +662,47 @@ export class CalendarRenderer {
           : WEEKDAY_LETTERS_PT;
 
       const letterSize = t.weekHeader.letterSize || 18;
-      const letterShapeCss = t.weekHeader.letterShape
-          ? `display:inline-flex; align-items:center; justify-content:center; width:${letterSize}px; height:${letterSize}px; background:${this._esc(letterBgResolved)}; box-sizing:border-box; ${this._radiusCss(t.weekHeader.letterRadius)}`
-          : '';
+
+      // Weekend override (CalendarTheme.weekHeader.weekendEnabled/
+      // weekendTarget/weekendColor/weekendBg) -- distinct look for
+      // Saturday/Sunday/both's own letter, independent of the days-GRID's
+      // own `weekendBg` further up. `weekdayForLetterIndex` maps each
+      // rendered letter position back to a real 0=Sun..6=Sat weekday
+      // number, honoring the same Sunday/Monday-first rotation as
+      // `weekHeaderLetters` itself.
+      const weekdayForLetterIndex = weekStartsMonday
+          ? [1, 2, 3, 4, 5, 6, 0]
+          : [0, 1, 2, 3, 4, 5, 6];
+      const weekHeaderWeekendBgResolved = t.weekHeader.weekendBg ? cssFromValue(normalizeValue(t.weekHeader.weekendBg)) : '';
+      const isWeekendLetter = (weekdayNum: number): boolean => {
+          if (!t.weekHeader.weekendEnabled) return false;
+          const target = t.weekHeader.weekendTarget || 'both';
+          if (weekdayNum === 6) return target === 'saturday' || target === 'both';
+          if (weekdayNum === 0) return target === 'sunday' || target === 'both';
+          return false;
+      };
 
       const weekHeaderHtml = parts.week ? `
-              <div class="cal-week-header" style="display:flex; background:${this._esc(weekHeaderBgResolved)}; color:${this._esc(t.weekHeader.color)}; font-family:'${this._esc(t.weekHeader.font)}', sans-serif; ${this._fontStyleCss(t.weekHeader)} font-size:${t.weekHeader.fontSize}pt; box-sizing:border-box; padding:${t.weekHeader.padding || 0}px; ${this._radiusCss(t.weekHeader.radius)}">
+              <div class="cal-week-header" style="display:flex; background:${this._esc(weekHeaderBgResolved)}; color:${this._esc(t.weekHeader.color)}; font-family:'${this._esc(t.weekHeader.font)}', sans-serif; ${this._fontStyleCss(t.weekHeader)} font-size:${t.weekHeader.fontSize}pt; box-sizing:border-box; ${this._paddingCss(t.weekHeader.padding)} ${this._radiusCss(t.weekHeader.radius)}">
                   ${weekHeaderLetters.map((l, i) => {
                       const isLast = i === weekHeaderLetters.length - 1;
                       const border = (t.weekHeader.innerBorderWidth > 0 && !isLast)
                           ? `border-right:${t.weekHeader.innerBorderWidth}px ${this._esc(t.weekHeader.innerBorderStyle)} ${this._esc(t.weekHeader.innerBorderColor)}; box-sizing:border-box;`
                           : '';
-                      const inner = t.weekHeader.letterShape ? `<span style="${letterShapeCss}">${l}</span>` : l;
-                      return `<span style="flex:1; display:flex; align-items:center; justify-content:${this._justify(t.weekHeader.align)}; padding:1px 0; box-sizing:border-box; ${border}">${inner}</span>`;
+                      const isWeekend = isWeekendLetter(weekdayForLetterIndex[i]);
+                      const weekendColorCss = isWeekend && t.weekHeader.weekendColor ? `color:${this._esc(t.weekHeader.weekendColor)};` : '';
+
+                      let inner: string;
+                      let cellBg = '';
+                      if (t.weekHeader.letterShape) {
+                          const shapeBg = isWeekend && weekHeaderWeekendBgResolved ? weekHeaderWeekendBgResolved : letterBgResolved;
+                          const shapeCss = `display:inline-flex; align-items:center; justify-content:center; width:${letterSize}px; height:${letterSize}px; background:${this._esc(shapeBg)}; box-sizing:border-box; ${this._radiusCss(t.weekHeader.letterRadius)}`;
+                          inner = `<span style="${shapeCss} ${weekendColorCss}">${l}</span>`;
+                      } else {
+                          inner = weekendColorCss ? `<span style="${weekendColorCss}">${l}</span>` : l;
+                          if (isWeekend && weekHeaderWeekendBgResolved) cellBg = `background:${this._esc(weekHeaderWeekendBgResolved)};`;
+                      }
+                      return `<span style="flex:1; display:flex; align-items:center; justify-content:${this._justify(t.weekHeader.align)}; padding:1px 0; box-sizing:border-box; ${cellBg} ${border}">${inner}</span>`;
                   }).join('')}
               </div>` : '';
 
@@ -611,6 +796,18 @@ export class CalendarRenderer {
       const tl = r.tl || 0, tr = r.tr || 0, br = r.br || 0, bl = r.bl || 0;
       if (!tl && !tr && !br && !bl) return '';
       return `border-radius:${tl}px ${tr}px ${br}px ${bl}px;`;
+  }
+
+  /**
+   * CSS `padding` shorthand order (top right bottom left) needs no
+   * reordering, unlike `border-radius` above -- unset sides default to 0,
+   * same as every other numeric style field here. Never returns '' (unlike
+   * `_radiusCss()`) since every section always renders SOME padding
+   * declaration, even if all 4 sides are 0.
+   */
+  static _paddingCss(p?: PaddingSides): string {
+      if (!p) return 'padding:0;';
+      return `padding:${p.top || 0}px ${p.right || 0}px ${p.bottom || 0}px ${p.left || 0}px;`;
   }
 
   /** Maps a titleBar/weekHeader/dayNumbers/holidays `align` value to the
