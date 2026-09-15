@@ -47,11 +47,24 @@ interface GridPreset {
   margin: number;
 }
 
-// ── Grid presets (all for an A4 210x297mm sheet, 5mm margin) ───────────────
-// cols/rows are pre-computed to fit exactly the usable sheet area -- no
-// external layout engine involved.
+// ── Grid presets ────────────────────────────────────────────────────────
+// cellWidth/cellHeight/margin are design values tuned for an A4 210x297mm
+// sheet (cols/rows pre-computed to fit exactly the usable sheet area, no
+// external layout engine involved) -- but the actual page a calendar gets
+// generated onto isn't always A4 (Setup.ts's paper-size picker offers A5,
+// A3, Letter, etc., and PaperTool.ts lets a page be resized after the
+// fact). `_scaledPresetForPage()` below scales these A4-reference values
+// independently on X and Y by the real page's own width/height ratio
+// against A4, so every preset's shape -- including ones like grid8sq/
+// grid8rect that deliberately use a smaller/non-full-bleed cell size on
+// A4 for a particular look -- keeps the same PROPORTIONS on any paper
+// size instead of silently staying sized for A4 (or the grid overflowing
+// a smaller page) no matter what the project's actual page size is.
+const A4_REFERENCE_MM = { w: 210, h: 297 };
+
 const GRID_PRESETS: GridPreset[] = [
   { id: 'grid20',    labelKey: 'layout20',    cellWidth: 50,  cellHeight: 50,  cols: 4, rows: 5, margin: 5 }, // 4x5 = 20
+  { id: 'grid15',    labelKey: 'layout15',    cellWidth: 66,  cellHeight: 57,  cols: 3, rows: 5, margin: 5 }, // 3x5 = 15
   { id: 'grid12',    labelKey: 'layout12',    cellWidth: 66,  cellHeight: 71,  cols: 3, rows: 4, margin: 5 }, // 3x4 = 12 (1 sheet per year -- classic yearly calendar poster)
   { id: 'grid8sq',   labelKey: 'layout8sq',   cellWidth: 70,  cellHeight: 70,  cols: 2, rows: 4, margin: 5 }, // 2x4 = 8
   { id: 'grid8rect', labelKey: 'layout8rect', cellWidth: 100, cellHeight: 70,  cols: 2, rows: 4, margin: 5 }, // 2x4 = 8
@@ -327,7 +340,7 @@ export class CalendarTool {
             : (CalendarTool._buildSheetPlan(state, preset)?.[0] ?? []);
 
           targetPage.innerHTML = '';
-          targetPage.appendChild(CalendarTool._buildSheetGridElement(sheet, preset, state));
+          targetPage.appendChild(CalendarTool._buildSheetGridElement(sheet, preset, state, CalendarTool._readPageSizeMM(targetPage)));
 
           // Make the edit stick: Editor.ts's restoreOriginalCanvas() (run
           // when this panel closes) unconditionally puts back whatever
@@ -670,10 +683,42 @@ export class CalendarTool {
     return result;
   }
 
+  /**
+   * Reads a `.craftools-page`'s own real size in millimeters, from its
+   * inline `style.width`/`style.minHeight` (the same source PaperTool.ts's
+   * `createElement()` already reads for the analogous "size this element to
+   * match the page" need) -- falls back to A4 only if the page somehow has
+   * no size of its own yet.
+   */
+  private static _readPageSizeMM(page: HTMLElement): { w: number; h: number } {
+    const w = parseFloat(page.style.width || '') || A4_REFERENCE_MM.w;
+    const h = parseFloat(page.style.minHeight || page.style.height || '') || A4_REFERENCE_MM.h;
+    return { w, h };
+  }
+
+  /**
+   * Scales a GridPreset's A4-reference cellWidth/cellHeight/margin to the
+   * real page size, independently on X and Y -- see GRID_PRESETS' own doc
+   * comment for why independent axes (not a single uniform scale factor)
+   * matter here.
+   */
+  private static _scaledPresetForPage(preset: GridPreset, pageSizeMM: { w: number; h: number }): { cellWidth: number; cellHeight: number; marginX: number; marginY: number } {
+    const scaleX = pageSizeMM.w / A4_REFERENCE_MM.w;
+    const scaleY = pageSizeMM.h / A4_REFERENCE_MM.h;
+    return {
+      cellWidth: preset.cellWidth * scaleX,
+      cellHeight: preset.cellHeight * scaleY,
+      marginX: preset.margin * scaleX,
+      marginY: preset.margin * scaleY,
+    };
+  }
+
   // Builds the `<div class="craftools-grid-container">` element for a
   // sheet -- reused both by real page generation and the live preview
-  // (same markup/CSS in both cases).
-  private static _buildSheetGridElement(sheet: MonthSlot[], preset: GridPreset, state: CalendarState): HTMLElement {
+  // (same markup/CSS in both cases). `pageSizeMM` is the actual page the
+  // grid will be placed onto, so its cell/margin sizes scale to match
+  // (see _scaledPresetForPage()) instead of always assuming A4.
+  private static _buildSheetGridElement(sheet: MonthSlot[], preset: GridPreset, state: CalendarState, pageSizeMM: { w: number; h: number }): HTMLElement {
     const grid = document.createElement('div');
     grid.className = 'craftools-grid-container';
     // Marks the grid's origin -- PageTool.ts uses this to reopen the
@@ -695,9 +740,10 @@ export class CalendarTool {
     // to the first sheet's. See _readExistingPageData()/
     // _resizeSheetToSlotCount() above.
     grid.dataset.calendarSheet = JSON.stringify(sheet);
+    const { cellWidth, cellHeight, marginX, marginY } = CalendarTool._scaledPresetForPage(preset, pageSizeMM);
     grid.style.cssText = `
-      position:absolute; top:${preset.margin}mm; right:${preset.margin}mm; bottom:${preset.margin}mm; left:${preset.margin}mm;
-      display:grid; grid-template-columns:repeat(${preset.cols}, ${preset.cellWidth}mm); grid-auto-rows:${preset.cellHeight}mm;
+      position:absolute; top:${marginY}mm; right:${marginX}mm; bottom:${marginY}mm; left:${marginX}mm;
+      display:grid; grid-template-columns:repeat(${preset.cols}, ${cellWidth}mm); grid-auto-rows:${cellHeight}mm;
       gap:0mm; box-sizing:border-box;
     `;
 
@@ -722,7 +768,7 @@ export class CalendarTool {
     sheet.forEach(slot => {
       const cell = document.createElement('div');
       cell.className = 'craftools-grid-cell';
-      cell.style.cssText = `width:${preset.cellWidth}mm; height:${preset.cellHeight}mm; box-sizing:border-box; position:relative; overflow:hidden;`;
+      cell.style.cssText = `width:${cellWidth}mm; height:${cellHeight}mm; box-sizing:border-box; position:relative; overflow:hidden;`;
       if (slot) {
         const card = CalendarRenderer.buildCardElement(slot.year, slot.month, {
           model: state.model,
@@ -822,7 +868,7 @@ export class CalendarTool {
 
     mainPage.innerHTML = '';
     if (sheet) {
-      mainPage.appendChild(CalendarTool._buildSheetGridElement(sheet, preset, state));
+      mainPage.appendChild(CalendarTool._buildSheetGridElement(sheet, preset, state, CalendarTool._readPageSizeMM(mainPage)));
     }
   }
 
@@ -844,12 +890,15 @@ export class CalendarTool {
       const page = pagesWrapper.querySelector<HTMLElement>('.craftools-page:last-child');
       if (!page) continue;
 
-      page.style.width = '210mm';
-      page.style.minHeight = '297mm';
+      // PageTool.addNewPage() clones the LAST page (preserving its real
+      // width/minHeight -- whatever paper size the project actually uses,
+      // A4 or otherwise), so its size is read here instead of forcing A4 --
+      // page.style.width/.minHeight are deliberately left untouched.
+      const pageSizeMM = CalendarTool._readPageSizeMM(page);
       page.style.background = '#ffffff';
       page.style.position = 'relative';
       page.innerHTML = '';
-      page.appendChild(CalendarTool._buildSheetGridElement(sheets[s], preset, state));
+      page.appendChild(CalendarTool._buildSheetGridElement(sheets[s], preset, state, pageSizeMM));
     }
 
     document.dispatchEvent(new CustomEvent('craftools-page-add', { bubbles: true }));
