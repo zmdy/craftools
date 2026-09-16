@@ -32,4 +32,5 @@ export * from './emoji-picker.field';
 export * from './emoji-kitchen-pair.field';
 export * from './quad-number.field';
 export * from './text-transform.field';
+export * from './text-effect-style.field';
 export * from './custom.field';

@@ -33,6 +33,7 @@ export type FieldType =
   | 'pill-group'
   | 'quad-number'
   | 'text-transform'
+  | 'text-effect-style'
   | 'custom';   // escape hatch: render function provided inline
 
 // ── Base field ────────────────────────────────────────────────────────────────
@@ -318,6 +319,21 @@ export interface TextTransformField extends BaseField {
   type: 'text-transform';
 }
 
+/**
+ * The "Efeitos de Texto" style grid (utils/fields/text-effect-style.field.ts,
+ * utils/TextEffects.ts's TEXT_EFFECT_PRESETS) -- a 3-per-row grid of preset
+ * thumbnails (None/Shadow/Lift/Hollow/Outline/Splice/Echo/Glitch/Neon/
+ * Glow/3D), each previewing its OWN default look via the exact same CSS
+ * builder the real element uses, so what you see is what you get. Stores
+ * the picked preset's id as a plain string in `effectStyle`; the preset's
+ * own tunable numbers (color/offset/blur/thickness/intensity/opacity) are
+ * separate sibling fields in the same section, each conditionally hidden
+ * per TEXT_EFFECT_PRESETS' EFFECT_FIELD_VISIBILITY table.
+ */
+export interface TextEffectStyleField extends BaseField {
+  type: 'text-effect-style';
+}
+
 export interface CustomField extends BaseField {
   type: 'custom';
   /**
@@ -354,6 +370,7 @@ export type Field =
   | PillGroupField
   | QuadNumberField
   | TextTransformField
+  | TextEffectStyleField
   | CustomField;
 
 // ── Section ───────────────────────────────────────────────────────────────────

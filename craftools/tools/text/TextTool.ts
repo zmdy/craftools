@@ -21,6 +21,31 @@ import { AppSettings } from '../../utils/AppSettings.js';
 import type { PropertySchema } from '../../types/PropertySchema';
 import '../../components/CtFontSelect.js';
 import { FONTS, loadGoogleFonts, getSavedLocalFonts } from '../../utils/FontList.js';
+import { applyTextEffect, getEffectPreset, EFFECT_FIELD_VISIBILITY, type TextEffectState } from '../../utils/TextEffects.js';
+// Was never imported anywhere in the app -- the whole 'textTool' i18n
+// namespace this registers (propsTitle/typography/color/... and now the
+// "Efeitos de Texto" keys below) silently never loaded, so every schema
+// section/field here that relies on an i18nKey fell back to its literal
+// (English) label regardless of the selected language. See i18nLabel.ts's
+// tr(): I18n.t() returns the raw key unresolved when its namespace was
+// never registered, and tr() can't tell that apart from "translated but
+// happens to equal the key" -- it just falls back silently either way.
+import './TextTool_Translations.js';
+
+/**
+ * Builds the `hidden` predicate for one of "Efeitos de Texto"'s tunable
+ * sub-fields (color/offset/blur/thickness/intensity/opacity) -- visible
+ * only while the currently-picked `effectStyle` actually uses that
+ * particular knob (see TextEffects.ts's EFFECT_FIELD_VISIBILITY), and
+ * always hidden while no effect ('none') is picked at all.
+ */
+function hiddenForEffectField(field: keyof typeof EFFECT_FIELD_VISIBILITY): (el: HTMLElement) => boolean {
+  return (el) => {
+    const style = String(PropertyRenderer._readState(el).effectStyle || 'none');
+    if (style === 'none') return true;
+    return !(EFFECT_FIELD_VISIBILITY[field] as string[]).includes(style);
+  };
+}
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -158,6 +183,12 @@ export class TextTool extends BaseTool {
     if (!('underline' in existing)) {
       patch.underline = textEl.style.textDecoration?.includes('underline') ?? false;
     }
+    // "Efeitos de Texto" (TextEffects.ts) -- 'none' is a true no-op (see
+    // applyTextEffect()), so every pre-existing text element keeps
+    // rendering exactly as before until the user actually picks a style.
+    if (!('effectStyle' in existing)) {
+      patch.effectStyle = 'none';
+    }
     if (!('contentAlign' in existing)) {
       // Reverse-maps whatever's already inline (createElement()'s own
       // default, or a value from before this backfill existed and so is
@@ -260,6 +291,28 @@ export class TextTool extends BaseTool {
           // defaultSolid needed: ColorPickerUI.ts's shared default is already
           // near-black (#18181b), matching createElement()'s `color: #1a1a1a`.
           { type: 'color-picker', key: 'color', label: 'Color', i18nKey: 'textTool.color' },
+        ],
+      },
+      {
+        // "Efeitos de Texto" -- Canva-style grid of preset text effects
+        // (Shadow/Lift/Hollow/Outline/Splice/Echo/Glitch/Neon/Glow/3D),
+        // each with a handful of tunable knobs (color/offset/blur/
+        // thickness/intensity/opacity) that only show up when the picked
+        // preset actually uses them -- see TextEffects.ts for the shared
+        // CSS builder both this panel and the style grid's own preview
+        // thumbnails render through.
+        section: 'Text Effects',
+        i18nKey: 'textTool.effectsSection',
+        icon: 'styles',
+        fields: [
+          { type: 'text-effect-style', key: 'effectStyle', label: 'Style', i18nKey: 'textTool.effectStyleLabel' },
+          { type: 'color', key: 'effectColor', label: 'Effect color', i18nKey: 'textTool.effectColor', hidden: hiddenForEffectField('effectColor') },
+          { type: 'slider', key: 'effectOffsetX', label: 'Horizontal offset', i18nKey: 'textTool.effectOffsetX', min: -30, max: 30, step: 1, hidden: hiddenForEffectField('effectOffsetX') },
+          { type: 'slider', key: 'effectOffsetY', label: 'Vertical offset', i18nKey: 'textTool.effectOffsetY', min: -30, max: 30, step: 1, hidden: hiddenForEffectField('effectOffsetY') },
+          { type: 'slider', key: 'effectBlur', label: 'Blur', i18nKey: 'textTool.effectBlur', min: 0, max: 40, step: 1, hidden: hiddenForEffectField('effectBlur') },
+          { type: 'slider', key: 'effectThickness', label: 'Thickness', i18nKey: 'textTool.effectThickness', min: 0, max: 12, step: 1, hidden: hiddenForEffectField('effectThickness') },
+          { type: 'slider', key: 'effectIntensity', label: 'Intensity', i18nKey: 'textTool.effectIntensity', min: 1, max: 8, step: 1, hidden: hiddenForEffectField('effectIntensity') },
+          { type: 'slider', key: 'effectOpacity', label: 'Opacity', i18nKey: 'textTool.effectOpacity', min: 0.1, max: 1, step: 0.05, hidden: hiddenForEffectField('effectOpacity') },
         ],
       },
       backgroundSection(),
@@ -522,7 +575,41 @@ export class TextTool extends BaseTool {
         break;
 
       case 'color':
+        // Effects (TextEffects.ts) layer on top of the fill via CSS
+        // (text-shadow / -webkit-text-stroke), and 'hollow' specifically
+        // overrides the fill to transparent -- always reapply the effect
+        // right after repainting the color so that override survives a
+        // plain color-picker change, instead of only reflecting it the
+        // next time an effect field itself is touched.
         this._paintTextColor(textEl, state.color);
+        applyTextEffect(textEl, state as unknown as TextEffectState);
+        break;
+
+      case 'effectStyle': {
+        // Reseed every OTHER effect field to the newly-picked preset's own
+        // defaults, so the sliders immediately show numbers that actually
+        // match what's rendering -- rather than carrying over values tuned
+        // for a completely different preset (e.g. "Espessura" left over
+        // from "Contorno" after switching to "Sombra", where it does
+        // nothing) -- and re-render the panel so those sliders (and which
+        // ones are even visible, per hiddenForEffectField()) update too.
+        const preset = getEffectPreset(String(value));
+        const seeded: Record<string, unknown> = { ...state, ...preset.defaults, effectStyle: value };
+        element.dataset.ctState = JSON.stringify(seeded);
+        this._paintTextColor(textEl, seeded.color);
+        applyTextEffect(textEl, seeded as unknown as TextEffectState);
+        this._refreshPanelIfShowing(element);
+        break;
+      }
+
+      case 'effectColor':
+      case 'effectOffsetX':
+      case 'effectOffsetY':
+      case 'effectBlur':
+      case 'effectThickness':
+      case 'effectIntensity':
+      case 'effectOpacity':
+        applyTextEffect(textEl, state as unknown as TextEffectState);
         break;
 
       case 'borderRadius':
@@ -543,6 +630,22 @@ export class TextTool extends BaseTool {
     // on, so this is always safe/cheap to call).
     if (AUTOFIT_RELEVANT_KEYS.has(key)) {
       AutoFitText.applyAutoSize(element, textEl);
+    }
+  }
+
+  /**
+   * Re-renders the properties panel for `element`, but only if it's the
+   * one currently shown -- same guarded pattern as ShapeTool.ts's own
+   * `_refreshPanelIfShowing()` (see PropertyRenderer.ts's doc comment on
+   * why a panel-originated change doesn't already auto-refresh sibling
+   * fields). Needed here so picking a new effect style immediately shows/
+   * hides the right sub-fields (hiddenForEffectField()) and their reseeded
+   * values, instead of only reflecting on the next unrelated re-render.
+   */
+  private static _refreshPanelIfShowing(element: HTMLElement): void {
+    const panelBody = document.getElementById('panel-body') as (HTMLElement & { _ctRenderedElement?: HTMLElement }) | null;
+    if (panelBody && panelBody._ctRenderedElement === element) {
+      this.renderPropertiesPanel(panelBody, element);
     }
   }
 }
