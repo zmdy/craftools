@@ -47,6 +47,20 @@ function hiddenForEffectField(field: keyof typeof EFFECT_FIELD_VISIBILITY): (el:
   };
 }
 
+/** "Moldura" (frame)'s own border-count picker -- visible only for that
+ * one preset (the count itself doesn't apply to any other style). */
+function hiddenUnlessFrame(el: HTMLElement): boolean {
+  return String(PropertyRenderer._readState(el).effectStyle || 'none') !== 'frame';
+}
+
+/** "Moldura"'s 2nd (outer) border color/thickness -- visible only for
+ * that preset AND only while its own border-count picker is set to 2. */
+function hiddenUnlessFrameWithTwoBorders(el: HTMLElement): boolean {
+  const state = PropertyRenderer._readState(el);
+  if (String(state.effectStyle || 'none') !== 'frame') return true;
+  return Number(state.effectBorderCount ?? 1) < 2;
+}
+
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
 /** Returns the [contenteditable] child of a craftools-element, or null. */
@@ -311,6 +325,15 @@ export class TextTool extends BaseTool {
           { type: 'slider', key: 'effectOffsetY', label: 'Vertical offset', i18nKey: 'textTool.effectOffsetY', min: -30, max: 30, step: 1, hidden: hiddenForEffectField('effectOffsetY') },
           { type: 'slider', key: 'effectBlur', label: 'Blur', i18nKey: 'textTool.effectBlur', min: 0, max: 40, step: 1, hidden: hiddenForEffectField('effectBlur') },
           { type: 'slider', key: 'effectThickness', label: 'Thickness', i18nKey: 'textTool.effectThickness', min: 0, max: 12, step: 1, hidden: hiddenForEffectField('effectThickness') },
+          {
+            type: 'pill-group', key: 'effectBorderCount', label: 'Borders', i18nKey: 'textTool.effectBorderCount', hidden: hiddenUnlessFrame,
+            options: [
+              { value: '1', label: '1 border', i18nKey: 'textTool.oneBorder' },
+              { value: '2', label: '2 borders', i18nKey: 'textTool.twoBorders' },
+            ],
+          },
+          { type: 'color', key: 'effectColor2', label: 'Outer border color', i18nKey: 'textTool.effectColor2', hidden: hiddenUnlessFrameWithTwoBorders },
+          { type: 'slider', key: 'effectThickness2', label: 'Outer border thickness', i18nKey: 'textTool.effectThickness2', min: 0, max: 12, step: 1, hidden: hiddenUnlessFrameWithTwoBorders },
           { type: 'slider', key: 'effectIntensity', label: 'Intensity', i18nKey: 'textTool.effectIntensity', min: 1, max: 8, step: 1, hidden: hiddenForEffectField('effectIntensity') },
           { type: 'slider', key: 'effectOpacity', label: 'Opacity', i18nKey: 'textTool.effectOpacity', min: 0.1, max: 1, step: 0.05, hidden: hiddenForEffectField('effectOpacity') },
         ],
@@ -609,7 +632,25 @@ export class TextTool extends BaseTool {
       case 'effectThickness':
       case 'effectIntensity':
       case 'effectOpacity':
+      case 'effectColor2':
+      case 'effectThickness2':
         applyTextEffect(textEl, state as unknown as TextEffectState);
+        break;
+
+      case 'effectBorderCount':
+        // Unlike the other effect fields above, this one ALSO gates
+        // whether effectColor2/effectThickness2 are shown at all
+        // (hiddenUnlessFrameWithTwoBorders) and drives its own pill-
+        // group's active-button highlight -- neither updates on its own
+        // the way a plain re-render-on-value-change field would, since a
+        // panel-originated change doesn't auto-refresh sibling fields
+        // (see _refreshPanelIfShowing()'s own doc comment). Without this,
+        // switching "2 molduras" -> "1 moldura" kept showing the outer
+        // border's now-irrelevant color/thickness sliders AND left "2
+        // molduras" looking selected, even though the CSS itself (and the
+        // stored state) had already switched correctly.
+        applyTextEffect(textEl, state as unknown as TextEffectState);
+        this._refreshPanelIfShowing(element);
         break;
 
       case 'borderRadius':

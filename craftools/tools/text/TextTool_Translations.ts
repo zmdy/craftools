@@ -52,7 +52,13 @@ I18n.addTranslations('textTool', {
         effectGlitch: "Glitch",
         effectNeon: "Neon",
         effectGlow: "Brilho",
-        effect3d: "3D"
+        effect3d: "3D",
+        effectFrame: "Moldura",
+        effectBorderCount: "Molduras",
+        oneBorder: "1 moldura",
+        twoBorders: "2 molduras",
+        effectColor2: "Cor da borda externa",
+        effectThickness2: "Espessura da borda externa"
     },
     "en": {
         propsTitle: "Title Properties",
@@ -105,7 +111,13 @@ I18n.addTranslations('textTool', {
         effectGlitch: "Glitch",
         effectNeon: "Neon",
         effectGlow: "Glow",
-        effect3d: "3D"
+        effect3d: "3D",
+        effectFrame: "Frame",
+        effectBorderCount: "Borders",
+        oneBorder: "1 border",
+        twoBorders: "2 borders",
+        effectColor2: "Outer border color",
+        effectThickness2: "Outer border thickness"
     },
     "es": {
         propsTitle: "Propiedades del Título",
@@ -158,6 +170,12 @@ I18n.addTranslations('textTool', {
         effectGlitch: "Glitch",
         effectNeon: "Neón",
         effectGlow: "Brillo",
-        effect3d: "3D"
+        effect3d: "3D",
+        effectFrame: "Marco",
+        effectBorderCount: "Bordes",
+        oneBorder: "1 borde",
+        twoBorders: "2 bordes",
+        effectColor2: "Color del borde exterior",
+        effectThickness2: "Grosor del borde exterior"
     }
 });

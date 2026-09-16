@@ -15,7 +15,7 @@
 
 export type TextEffectStyle =
   | 'none' | 'shadow' | 'lift' | 'hollow' | 'outline' | 'splice'
-  | 'echo' | 'glitch' | 'neon' | 'glow' | '3d';
+  | 'echo' | 'glitch' | 'neon' | 'glow' | '3d' | 'frame';
 
 /** Flat state keys stored on dataset.ctState -- see TextTool.ts's schema/_applyProperty(). */
 export interface TextEffectState {
@@ -27,9 +27,27 @@ export interface TextEffectState {
   effectThickness?: number;
   effectIntensity?: number;
   effectOpacity?: number;
+  /** 'frame' only: 1 or 2 concentric borders -- see buildTextEffectCss()'s
+   * own 'frame' branch and ringShadow() below. Stored as a string ('1'/'2',
+   * pill-group.field.ts's native value shape) even though it's really a
+   * count, to reuse that field type as-is. */
+  effectBorderCount?: string | number;
+  /** 'frame' only, and only while effectBorderCount is 2: the OUTER
+   * border's own color/thickness -- the inner border still uses the
+   * shared effectColor/effectThickness every other bordered preset
+   * (hollow/outline/splice) already uses. */
+  effectColor2?: string;
+  effectThickness2?: number;
 }
 
-type EffectDefaults = Required<Omit<TextEffectState, 'effectStyle'>>;
+// The 7 "core" fields stay required on every preset's own `defaults` (as
+// before) -- the 3 'frame'-only fields (effectBorderCount/effectColor2/
+// effectThickness2) stay optional there instead, so every OTHER preset's
+// defaults object doesn't need to carry meaningless values for a feature
+// only 'frame' uses.
+type EffectDefaults =
+  Required<Omit<TextEffectState, 'effectStyle' | 'effectBorderCount' | 'effectColor2' | 'effectThickness2'>>
+  & Pick<TextEffectState, 'effectBorderCount' | 'effectColor2' | 'effectThickness2'>;
 
 export interface TextEffectPreset {
   id: TextEffectStyle;
@@ -89,6 +107,17 @@ export const TEXT_EFFECT_PRESETS: TextEffectPreset[] = [
     effectColor: '#5b21b6', effectOffsetX: 2, effectOffsetY: 2, effectBlur: 0,
     effectThickness: 0, effectIntensity: 6, effectOpacity: 1,
   } },
+  { id: 'frame', labelKey: 'textTool.effectFrame', label: 'Moldura', defaults: {
+    // effectColor/effectThickness double as the INNER (1st) border here,
+    // same fields "Contorno"/"Vazado"/"Recorte" already use for their own
+    // single border -- effectColor2/effectThickness2 are the OUTER (2nd)
+    // border, only relevant while effectBorderCount is 2. White-on-dark-
+    // navy mirrors a classic "sticker text" look (colored fill, thick
+    // white inner outline, thin dark outer outline).
+    effectColor: '#ffffff', effectOffsetX: 0, effectOffsetY: 0, effectBlur: 0,
+    effectThickness: 6, effectIntensity: 1, effectOpacity: 1,
+    effectBorderCount: '2', effectColor2: '#1e293b', effectThickness2: 3,
+  } },
 ];
 
 const PRESET_BY_ID: Record<string, TextEffectPreset> = {};
@@ -105,13 +134,13 @@ export function getEffectPreset(style: string): TextEffectPreset {
  * slider for "Sombra", no "Desfoque" for "Contorno", etc).
  */
 export const EFFECT_FIELD_VISIBILITY: Record<'effectColor' | 'effectOffsetX' | 'effectOffsetY' | 'effectBlur' | 'effectThickness' | 'effectIntensity' | 'effectOpacity', TextEffectStyle[]> = {
-  effectColor:     ['shadow', 'lift', 'hollow', 'outline', 'splice', 'echo', 'neon', 'glow', '3d'],
+  effectColor:     ['shadow', 'lift', 'hollow', 'outline', 'splice', 'echo', 'neon', 'glow', '3d', 'frame'],
   effectOffsetX:   ['shadow', 'lift', 'splice', 'echo', '3d'],
   effectOffsetY:   ['shadow', 'lift', 'splice', 'echo', '3d'],
   effectBlur:      ['shadow', 'lift', 'neon', 'glow'],
-  effectThickness: ['hollow', 'outline', 'splice'],
+  effectThickness: ['hollow', 'outline', 'splice', 'frame'],
   effectIntensity: ['neon', 'glow', '3d', 'glitch'],
-  effectOpacity:   ['shadow', 'lift', 'hollow', 'outline', 'splice', 'echo', 'neon', 'glow', '3d', 'glitch'],
+  effectOpacity:   ['shadow', 'lift', 'hollow', 'outline', 'splice', 'echo', 'neon', 'glow', '3d', 'glitch', 'frame'],
 };
 
 /** #rrggbb (+ optional #rrggbbaa) -> `rgba(r,g,b,a)`, `alpha` multiplies
@@ -128,6 +157,31 @@ export function hexToRgba(hex: string, alpha: number): string {
   const baseAlpha = h.length === 8 ? parseInt(h.slice(6, 8), 16) / 255 : 1;
   const a = Math.max(0, Math.min(1, baseAlpha * alpha));
   return `rgba(${r}, ${g}, ${b}, ${a.toFixed(3)})`;
+}
+
+/**
+ * "Poor man's text-stroke" via `text-shadow`: `steps` copies of the text,
+ * each offset by `radius` at an even angle around a full circle, all the
+ * same flat color with 0 blur -- stacking enough of them produces a solid
+ * circular outline around the glyphs. Used for 'frame' instead of
+ * `-webkit-text-stroke` specifically so TWO concentric borders (inner +
+ * outer) can be layered at once, which `-webkit-text-stroke` can't do (an
+ * element only has one) -- see buildTextEffectCss()'s 'frame' branch.
+ * CSS `text-shadow` paints its FIRST-listed entry closest to the text (on
+ * top of the others), so the caller must list the SMALLER (inner) ring
+ * before the LARGER (outer) one for the outer border to peek out from
+ * behind the inner one correctly.
+ */
+function ringShadow(radius: number, color: string, steps = 20): string {
+  if (radius <= 0) return '';
+  const layers: string[] = [];
+  for (let i = 0; i < steps; i++) {
+    const angle = (2 * Math.PI * i) / steps;
+    const x = Math.round(Math.cos(angle) * radius * 10) / 10;
+    const y = Math.round(Math.sin(angle) * radius * 10) / 10;
+    layers.push(`${x}px ${y}px 0 ${color}`);
+  }
+  return layers.join(', ');
 }
 
 export interface TextEffectCss {
@@ -208,6 +262,21 @@ export function buildTextEffectCss(state: TextEffectState): TextEffectCss {
         layers.push(`${ox * i}px ${oy * i}px 0 ${rgba}`);
       }
       return { textShadow: layers.join(', '), webkitTextStroke: '', forceTransparentFill: false };
+    }
+
+    case 'frame': {
+      const count = Number(state.effectBorderCount ?? d.effectBorderCount ?? 1);
+      const innerRing = ringShadow(thickness, rgba);
+      if (count < 2) {
+        return { textShadow: innerRing, webkitTextStroke: '', forceTransparentFill: false };
+      }
+      const outerColor     = state.effectColor2 ?? d.effectColor2 ?? '#000000';
+      const outerThickness = state.effectThickness2 ?? d.effectThickness2 ?? 0;
+      const outerRing = ringShadow(thickness + outerThickness, hexToRgba(outerColor, opacity));
+      // Inner ring FIRST so it paints on top (closer to the text) -- see
+      // ringShadow()'s own doc comment on text-shadow's stacking order.
+      const textShadow = [innerRing, outerRing].filter(Boolean).join(', ');
+      return { textShadow, webkitTextStroke: '', forceTransparentFill: false };
     }
 
     default:
