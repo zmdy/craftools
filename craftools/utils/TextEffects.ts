@@ -172,8 +172,17 @@ export function hexToRgba(hex: string, alpha: number): string {
  * before the LARGER (outer) one for the outer border to peek out from
  * behind the inner one correctly.
  */
-function ringShadow(radius: number, color: string, steps = 20): string {
+function ringShadow(radius: number, color: string): string {
   if (radius <= 0) return '';
+  // Point count scales with the circle's own circumference (~0.75px arc
+  // length between consecutive points) instead of a flat 20 -- a fixed
+  // count looked fine at small radii but left visibly separated "bumps"
+  // around anything bigger (e.g. a combined inner+outer radius of ~9px
+  // only got 20 points ~2.8px apart, well past what anti-aliasing smooths
+  // over, rendering as a scalloped/pixelated edge instead of a clean
+  // curve). Clamped so a single small border isn't wastefully dense and a
+  // huge one doesn't blow up the resulting text-shadow string.
+  const steps = Math.max(24, Math.min(240, Math.ceil((2 * Math.PI * radius) / 0.75)));
   const layers: string[] = [];
   for (let i = 0; i < steps; i++) {
     const angle = (2 * Math.PI * i) / steps;
