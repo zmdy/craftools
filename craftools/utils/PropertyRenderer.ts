@@ -254,11 +254,29 @@ export class PropertyRenderer {
     // already-created wrapper here, it would just sit there forever
     // showing stale controls, since nothing else ever revisits it.
     const hidden = typeof field.hidden === 'function' ? field.hidden(element) : field.hidden;
-    if (hidden) {
-      const existing = bodyEl.querySelector<HTMLElement>(`[data-ct-field="${fieldId}"]`);
-      if (existing) existing.style.display = 'none';
+
+    let wrapper = bodyEl.querySelector<HTMLElement>(`[data-ct-field="${fieldId}"]`);
+    if (hidden && wrapper) {
+      wrapper.style.display = 'none';
       return;
     }
+    // A field that's hidden AND has never been created yet still needs to
+    // be built now (just immediately hidden below) instead of skipped --
+    // every field in a section is visited in schema order on EVERY render
+    // pass, but a wrapper only gets its DOM position the moment it's first
+    // created, via `bodyEl.appendChild()`, which always appends at the
+    // CURRENT end of the body. A field hidden on its first few passes (e.g.
+    // gated behind a toggle that starts off) would otherwise only get
+    // created once that toggle flips on, by which point every OTHER field
+    // below it in the schema has typically already been created (their own
+    // `hidden` was false from the start) -- appendChild() then tacks it
+    // onto the very END of the section, after all of them, regardless of
+    // where it actually belongs. This is exactly what silently broke
+    // CalendarStyleSchema.ts's "Uma cor por mês" palette editor: hidden by
+    // default behind its own toggle, it rendered at the bottom of the
+    // whole "Estilos Rápidos" accordion instead of right underneath that
+    // toggle, reading as "the control does nothing" since nothing visible
+    // changed in the place the user was actually looking.
 
     const handler = FieldRegistry.get(field.type);
     if (!handler) {
@@ -266,7 +284,6 @@ export class PropertyRenderer {
       return;
     }
 
-    let wrapper = bodyEl.querySelector<HTMLElement>(`[data-ct-field="${fieldId}"]`);
     // Clear a previous hide (a field toggling from hidden back to shown --
     // the mirror image of the branch above).
     if (wrapper) wrapper.style.display = '';
@@ -292,6 +309,7 @@ export class PropertyRenderer {
       // OTHER than field.key -- see FieldRegistry.ts's bind() doc comment.
       handler.bind(wrapper, field, (value, keyOverride) => onChange(keyOverride ?? field.key, value), element);
       wrapper.dataset.renderedValue = serialize(currentValue);
+      if (hidden) wrapper.style.display = 'none';
     } else {
       // Update: only re-render if value changed (preserves focus)
       const currentValue = readValue();
