@@ -19,11 +19,28 @@
 
 import { loadFontCatalog, type ApiFontFamily } from './ApiDataLoader.ts';
 
-/** Base font catalog fallback. */
+/**
+ * Base font catalog fallback -- used verbatim whenever loadFontCatalog()
+ * can't reach craftools_api (see loadCraftoolsFonts()'s own doc comment),
+ * so every name here needs to actually resolve on Google Fonts (the
+ * automatic fallback that kicks in for the SAME reason) to render in its
+ * real typeface with the API down; it isn't just cosmetic.
+ *
+ * The last 20 (Afacad through Unbounded) mirror the families physically
+ * staged in C:\xampp\htdocs\Fontes Default -- most are ALSO already
+ * registered in craftools_api's own catalog (added across earlier import
+ * passes), but 4 (Afacad, Matemasie, Parkinsans, Playfair Display) were
+ * not, and have since been imported there too so both lists stay in sync.
+ */
 export const FONTS: string[] = [
   'DM Sans', 'DM Serif Display', 'DM Mono', 'Open Sans', 'Pacifico', 'Lobster',
   'Georgia', 'Arial', 'Times New Roman', 'Courier New', 'Impact',
   'Parisienne', 'Dancing Script', 'Quicksand', 'Quintessential', 'Grenze Gotisch',
+  'Afacad', 'Annie Use Your Telescope', 'Baloo 2', 'Barriecito', 'Barrio',
+  'Bricolage Grotesque', 'Caprasimo', 'Cherry Bomb One', 'Cherry Swash',
+  'Crafty Girls', 'Crimson Pro', 'DynaPuff', 'Lexend', 'Matemasie',
+  'Momo Signature', 'Nunito', 'Outfit', 'Parkinsans', 'Playfair Display',
+  'Unbounded',
 ];
 
 /** Fonts assumed to be pre-installed (OS-provided) -- never fetched remotely. */
