@@ -21,7 +21,7 @@ import { AppSettings } from '../../utils/AppSettings.js';
 import type { PropertySchema } from '../../types/PropertySchema';
 import '../../components/CtFontSelect.js';
 import { FONTS, loadGoogleFonts, getSavedLocalFonts } from '../../utils/FontList.js';
-import { applyTextEffect, getEffectPreset, EFFECT_FIELD_VISIBILITY, type TextEffectState } from '../../utils/TextEffects.js';
+import { applyTextEffect, buildTextEffectCss, getEffectPreset, EFFECT_FIELD_VISIBILITY, type TextEffectState } from '../../utils/TextEffects.js';
 // Was never imported anywhere in the app -- the whole 'textTool' i18n
 // namespace this registers (propsTitle/typography/color/... and now the
 // "Efeitos de Texto" keys below) silently never loaded, so every schema
@@ -83,6 +83,10 @@ const AUTOFIT_RELEVANT_KEYS = new Set([
   'font', 'fontSize', 'lineHeight', 'bold', 'italic', 'underline',
   'marginTop', 'marginRight', 'marginBottom', 'marginLeft',
 ]);
+
+/** Class name for "Moldura"'s border clone layers -- see
+ * TextTool._syncFrameBorderClones()'s own doc comment. */
+const FRAME_BORDER_CLONE_CLASS = 'ct-text-effect-border';
 
 // ── Tool class ────────────────────────────────────────────────────────────────
 
@@ -258,6 +262,113 @@ export class TextTool extends BaseTool {
       color: textEl.style.borderColor || '#000000',
       style: textEl.style.borderStyle || 'none',
     });
+
+    // "Moldura"'s border clones (see _syncFrameBorderClones()) only get
+    // their own text content refreshed through _applyProperty()'s tail
+    // sync and this element's own 'input' listener below -- neither of
+    // which fire for keystrokes typed directly into the contenteditable
+    // (that's native browser behavior, it never calls _applyProperty()).
+    // Bound once per element (guarded by the flag) the first time its
+    // panel is opened, whether the element is brand new or restored from
+    // a saved project -- createElement() only runs for the former.
+    if (!(textEl as unknown as { _ctFrameSyncBound?: boolean })._ctFrameSyncBound) {
+      (textEl as unknown as { _ctFrameSyncBound?: boolean })._ctFrameSyncBound = true;
+      textEl.addEventListener('input', () => {
+        const clones = textEl.parentElement?.querySelectorAll<HTMLElement>(`:scope > .${FRAME_BORDER_CLONE_CLASS}`);
+        clones?.forEach(c => { c.innerHTML = textEl.innerHTML; });
+      });
+    }
+  }
+
+  /**
+   * Gets/creates/removes "Moldura"'s 1-2 border clones: inert (non-
+   * editable, `pointer-events:none`) copies of the text, absolutely
+   * positioned to exactly overlap the real one, kept immediately BEFORE
+   * it in DOM order (outermost border first) so they all paint behind it
+   * -- see TextEffectCss.frameBorders' own doc comment for why a real
+   * text needs clone LAYERS for this instead of its own `-webkit-text-
+   * stroke` the way hollow/outline/splice get away with.
+   *
+   * Inserted as siblings inside `textEl.parentElement` -- NOT the outer
+   * `<craftools-element>` itself, which is a `NotFoundError` waiting to
+   * happen: Element.ts wraps every tool's real content in its own
+   * `._content` div (`position:absolute; inset:0;`), so `textEl` is a
+   * grandchild of the craftools-element, not a direct child of it.
+   * `._content` is itself already positioned, so a clone's own
+   * `position:absolute; inset:0` still lands exactly on `textEl`'s own
+   * box either way.
+   *
+   * Copies the real text's ENTIRE inline `style.cssText` first (font,
+   * size, weight, align, line-height, margin, white-space, ...) so each
+   * clone wraps and positions its text IDENTICALLY to the real one --
+   * anything narrower (e.g. only copying font-family/size by hand) risks
+   * them drifting apart the moment the real text wraps differently --
+   * then overrides only what must differ for it to act as a transparent-
+   * filled, stroke-only backdrop layer instead of a second visible copy
+   * of the text itself. Reuses already-existing clones in place (only
+   * ever adding/removing the DIFFERENCE in count) so a border that's
+   * merely being resized/recolored doesn't flicker.
+   */
+  private static _syncFrameBorderClones(textEl: HTMLElement, borders: Array<{ width: number; color: string }>): void {
+    const host = textEl.parentElement;
+    if (!host) return;
+    const existing = [...host.querySelectorAll<HTMLElement>(`:scope > .${FRAME_BORDER_CLONE_CLASS}`)];
+
+    if (borders.length === 0) {
+      existing.forEach(c => c.remove());
+      return;
+    }
+
+    // `position:relative` (no visual offset) makes textEl itself a
+    // POSITIONED element -- CSS paints positioned siblings with
+    // z-index:auto in DOM order, so this keeps textEl (last in DOM,
+    // after every clone) reliably on TOP of them, the same rule the
+    // clones' own `position:absolute` already relies on.
+    textEl.style.position = 'relative';
+
+    for (let i = 0; i < borders.length; i++) {
+      let clone = existing[i];
+      if (!clone) {
+        clone = document.createElement('div');
+        clone.className = FRAME_BORDER_CLONE_CLASS;
+        clone.setAttribute('aria-hidden', 'true');
+        // Always inserted right before textEl -- repeated inserts here
+        // stack in call order (each new one lands between the previous
+        // clone and textEl), so the final DOM order ends up exactly
+        // [borders[0], borders[1], ..., textEl], back-to-front.
+        host.insertBefore(clone, textEl);
+        existing.push(clone);
+      }
+      clone.style.cssText = textEl.style.cssText;
+      clone.style.position = 'absolute';
+      clone.style.inset = '0';
+      clone.style.color = 'transparent';
+      clone.style.webkitTextFillColor = 'transparent';
+      clone.style.textShadow = 'none';
+      clone.style.pointerEvents = 'none';
+      clone.style.userSelect = 'none';
+      clone.style.webkitTextStroke = `${borders[i].width}px ${borders[i].color}`;
+      clone.innerHTML = textEl.innerHTML;
+    }
+    // Drop any leftover clone beyond what's needed now (e.g. switching
+    // "2 molduras" -> "1 moldura").
+    for (let i = borders.length; i < existing.length; i++) {
+      existing[i].remove();
+    }
+  }
+
+  /**
+   * Paints an effect state onto the real text AND keeps "Moldura"'s
+   * border clones (if this state needs any) in sync -- the single entry
+   * point every effect/color-related `_applyProperty()` case below should
+   * call instead of `applyTextEffect()` directly, so nothing ever forgets
+   * to create/update/remove those clones alongside the real style.
+   */
+  private static _refreshTextEffect(textEl: HTMLElement, state: Record<string, unknown>): void {
+    const effState = state as unknown as TextEffectState;
+    applyTextEffect(textEl, effState);
+    const { frameBorders } = buildTextEffectCss(effState);
+    this._syncFrameBorderClones(textEl, frameBorders);
   }
 
   // ── Style bar target ─────────────────────────────────────────────────────────
@@ -605,7 +716,7 @@ export class TextTool extends BaseTool {
         // plain color-picker change, instead of only reflecting it the
         // next time an effect field itself is touched.
         this._paintTextColor(textEl, state.color);
-        applyTextEffect(textEl, state as unknown as TextEffectState);
+        this._refreshTextEffect(textEl, state);
         break;
 
       case 'effectStyle': {
@@ -620,7 +731,7 @@ export class TextTool extends BaseTool {
         const seeded: Record<string, unknown> = { ...state, ...preset.defaults, effectStyle: value };
         element.dataset.ctState = JSON.stringify(seeded);
         this._paintTextColor(textEl, seeded.color);
-        applyTextEffect(textEl, seeded as unknown as TextEffectState);
+        this._refreshTextEffect(textEl, seeded);
         this._refreshPanelIfShowing(element);
         break;
       }
@@ -634,7 +745,7 @@ export class TextTool extends BaseTool {
       case 'effectOpacity':
       case 'effectColor2':
       case 'effectThickness2':
-        applyTextEffect(textEl, state as unknown as TextEffectState);
+        this._refreshTextEffect(textEl, state);
         break;
 
       case 'effectBorderCount':
@@ -649,7 +760,7 @@ export class TextTool extends BaseTool {
         // border's now-irrelevant color/thickness sliders AND left "2
         // molduras" looking selected, even though the CSS itself (and the
         // stored state) had already switched correctly.
-        applyTextEffect(textEl, state as unknown as TextEffectState);
+        this._refreshTextEffect(textEl, state);
         this._refreshPanelIfShowing(element);
         break;
 
@@ -672,6 +783,18 @@ export class TextTool extends BaseTool {
     if (AUTOFIT_RELEVANT_KEYS.has(key)) {
       AutoFitText.applyAutoSize(element, textEl);
     }
+
+    // Keep "Moldura"'s outer-border clone (if one exists) in lockstep with
+    // ANY change that could affect the real text's layout/typography --
+    // not just the effect fields themselves (those already went through
+    // _refreshTextEffect() above, so this is a harmless redundant call for
+    // those; every OTHER key -- font/size/align/margin/... , none of which
+    // touch the clone otherwise -- actually needs it). The clone is a
+    // separate sibling element rather than something the real text
+    // contains, so it has no other way to pick up a layout change; this is
+    // a cheap no-op via _refreshTextEffect()'s own querySelector whenever
+    // 'frame' isn't the active effect.
+    this._refreshTextEffect(textEl, PropertyRenderer._readState(element));
   }
 
   /**

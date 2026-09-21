@@ -2,20 +2,39 @@ import { FieldRegistry } from '../FieldRegistry';
 import { tr } from '../i18nLabel';
 import { TEXT_EFFECT_PRESETS, buildTextEffectCss } from '../TextEffects';
 
+const THUMB_FONT_CSS = "font-size:19px; font-weight:800; font-family:'DM Sans', sans-serif; line-height:1;";
+
 /** Renders one preset's "Ag" thumbnail through the EXACT SAME CSS builder
  * the real element uses (buildTextEffectCss()), so the preview never
  * drifts out of sync with what picking it actually produces. */
-function thumbCss(preset: typeof TEXT_EFFECT_PRESETS[number]): { fill: string; extra: string } {
+function thumbInnerHtml(preset: typeof TEXT_EFFECT_PRESETS[number]): string {
   if (preset.id === 'none') {
-    return { fill: 'var(--text-primary)', extra: '' };
+    return `<span style="${THUMB_FONT_CSS} color:var(--text-primary);">Ag</span>`;
   }
-  const { textShadow, webkitTextStroke, forceTransparentFill } =
+  const { textShadow, webkitTextStroke, forceTransparentFill, frameBorders } =
     buildTextEffectCss({ effectStyle: preset.id, ...preset.defaults });
   const fill = forceTransparentFill ? 'transparent' : (preset.previewOnDark ? '#ffffff' : '#1a1a1a');
   const parts: string[] = [];
   if (textShadow) parts.push(`text-shadow:${textShadow};`);
   if (webkitTextStroke) parts.push(`-webkit-text-stroke:${webkitTextStroke};`);
-  return { fill, extra: parts.join(' ') };
+
+  if (frameBorders.length) {
+    // 'frame': mirrors TextTool.ts's real border-clone technique -- one
+    // stacked "Ag" per border BEHIND this one, each carrying its own
+    // (already-doubled) stroke, since an element only gets ONE native
+    // -webkit-text-stroke of its own and a real stroke on the FRONT "Ag"
+    // itself would visibly erode its fill (see TextEffectCss.frameBorders'
+    // own doc comment).
+    const layers = frameBorders.map(b =>
+      `<span style="position:absolute; inset:0; color:transparent; -webkit-text-stroke:${b.width}px ${b.color};">Ag</span>`
+    ).join('');
+    return `
+      <span style="position:relative; display:inline-block; ${THUMB_FONT_CSS}">
+        ${layers}
+        <span style="position:relative; color:${fill};">Ag</span>
+      </span>`;
+  }
+  return `<span style="${THUMB_FONT_CSS} color:${fill}; ${parts.join(' ')}">Ag</span>`;
 }
 
 FieldRegistry.register('text-effect-style', {
@@ -24,7 +43,6 @@ FieldRegistry.register('text-effect-style', {
     const label = tr(field.i18nKey, field.label ?? '');
 
     const renderGrid = (): string => TEXT_EFFECT_PRESETS.map(p => {
-      const { fill, extra } = thumbCss(p);
       const chipBg = p.previewOnDark ? 'background:#18181b;' : 'background:var(--bg-input);';
       const isActive = p.id === active;
       return `
@@ -34,8 +52,7 @@ FieldRegistry.register('text-effect-style', {
             border-radius:8px; cursor:pointer; box-sizing:border-box;
             border:2px solid ${isActive ? 'var(--accent, #6366f1)' : 'var(--border)'};
             ${chipBg}">
-          <span style="font-size:19px; font-weight:800; font-family:'DM Sans', sans-serif; line-height:1;
-            color:${fill}; ${extra}">Ag</span>
+          ${thumbInnerHtml(p)}
           <span style="font-size:9px; color:${p.previewOnDark ? '#e4e4e7' : 'var(--text-secondary)'};
             white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:100%;">
             ${tr(p.labelKey, p.label)}

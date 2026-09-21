@@ -4,13 +4,18 @@
  * thumbnails (utils/fields/text-effect-style.field.ts).
  *
  * Every preset renders through plain CSS `text-shadow` / `-webkit-text-
- * stroke` -- no extra DOM layers, no canvas/SVG -- so it keeps working
- * through html2canvas/print-to-PDF export exactly like the rest of this
- * app's text styling. `buildTextEffectCss()` is the single source of truth
- * for what CSS a given effect state produces; both the real
- * TextTool.ts._applyProperty() and the picker's own preview thumbnails call
- * through it, so a thumbnail always shows EXACTLY what selecting it will
- * actually look like.
+ * stroke` -- no canvas/SVG -- so it keeps working through html2canvas/
+ * print-to-PDF export exactly like the rest of this app's text styling.
+ * `buildTextEffectCss()` is the single source of truth for what CSS a
+ * given effect state produces; both the real TextTool.ts._applyProperty()
+ * and the picker's own preview thumbnails call through it, so a thumbnail
+ * always shows EXACTLY what selecting it will actually look like.
+ *
+ * The one exception to "no extra DOM layers" is 'frame': its 1-2 borders
+ * are reported via `TextEffectCss.frameBorders` for TextTool.ts to apply
+ * to synced clone layers positioned behind the real text instead of the
+ * text's own `webkitTextStroke` -- see that field's own doc comment and
+ * TextTool.ts's `_refreshTextEffect()`/`_syncFrameBorderClones()`.
  */
 
 export type TextEffectStyle =
@@ -28,9 +33,9 @@ export interface TextEffectState {
   effectIntensity?: number;
   effectOpacity?: number;
   /** 'frame' only: 1 or 2 concentric borders -- see buildTextEffectCss()'s
-   * own 'frame' branch and ringShadow() below. Stored as a string ('1'/'2',
-   * pill-group.field.ts's native value shape) even though it's really a
-   * count, to reuse that field type as-is. */
+   * own 'frame' branch. Stored as a string ('1'/'2', pill-group.field.ts's
+   * native value shape) even though it's really a count, to reuse that
+   * field type as-is. */
   effectBorderCount?: string | number;
   /** 'frame' only, and only while effectBorderCount is 2: the OUTER
    * border's own color/thickness -- the inner border still uses the
@@ -114,9 +119,19 @@ export const TEXT_EFFECT_PRESETS: TextEffectPreset[] = [
     // border, only relevant while effectBorderCount is 2. White-on-dark-
     // navy mirrors a classic "sticker text" look (colored fill, thick
     // white inner outline, thin dark outer outline).
+    //
+    // Thickness values stay small (2-3px) on purpose, same ballpark as
+    // "Contorno"/"Vazado"/"Recorte"'s own default of 2 -- unlike THIS
+    // preset's earlier text-shadow-ring simulation (which only ever grew
+    // the glyph outward, so a big radius was harmless), a real
+    // `-webkit-text-stroke` is CENTERED on the glyph path: half of it
+    // reaches INWARD into the fill. A large value here erodes the fill
+    // from the inside until the letters look hollow/washed out instead of
+    // "filled text with a border" -- confirmed live: 6px genuinely ate
+    // most of a 700-weight 48px glyph's own strokes.
     effectColor: '#ffffff', effectOffsetX: 0, effectOffsetY: 0, effectBlur: 0,
-    effectThickness: 6, effectIntensity: 1, effectOpacity: 1,
-    effectBorderCount: '2', effectColor2: '#1e293b', effectThickness2: 3,
+    effectThickness: 3, effectIntensity: 1, effectOpacity: 1,
+    effectBorderCount: '2', effectColor2: '#1e293b', effectThickness2: 2,
   } },
 ];
 
@@ -159,40 +174,6 @@ export function hexToRgba(hex: string, alpha: number): string {
   return `rgba(${r}, ${g}, ${b}, ${a.toFixed(3)})`;
 }
 
-/**
- * "Poor man's text-stroke" via `text-shadow`: `steps` copies of the text,
- * each offset by `radius` at an even angle around a full circle, all the
- * same flat color with 0 blur -- stacking enough of them produces a solid
- * circular outline around the glyphs. Used for 'frame' instead of
- * `-webkit-text-stroke` specifically so TWO concentric borders (inner +
- * outer) can be layered at once, which `-webkit-text-stroke` can't do (an
- * element only has one) -- see buildTextEffectCss()'s 'frame' branch.
- * CSS `text-shadow` paints its FIRST-listed entry closest to the text (on
- * top of the others), so the caller must list the SMALLER (inner) ring
- * before the LARGER (outer) one for the outer border to peek out from
- * behind the inner one correctly.
- */
-function ringShadow(radius: number, color: string): string {
-  if (radius <= 0) return '';
-  // Point count scales with the circle's own circumference (~0.75px arc
-  // length between consecutive points) instead of a flat 20 -- a fixed
-  // count looked fine at small radii but left visibly separated "bumps"
-  // around anything bigger (e.g. a combined inner+outer radius of ~9px
-  // only got 20 points ~2.8px apart, well past what anti-aliasing smooths
-  // over, rendering as a scalloped/pixelated edge instead of a clean
-  // curve). Clamped so a single small border isn't wastefully dense and a
-  // huge one doesn't blow up the resulting text-shadow string.
-  const steps = Math.max(24, Math.min(240, Math.ceil((2 * Math.PI * radius) / 0.75)));
-  const layers: string[] = [];
-  for (let i = 0; i < steps; i++) {
-    const angle = (2 * Math.PI * i) / steps;
-    const x = Math.round(Math.cos(angle) * radius * 10) / 10;
-    const y = Math.round(Math.sin(angle) * radius * 10) / 10;
-    layers.push(`${x}px ${y}px 0 ${color}`);
-  }
-  return layers.join(', ');
-}
-
 export interface TextEffectCss {
   textShadow: string;
   webkitTextStroke: string;
@@ -200,9 +181,35 @@ export interface TextEffectCss {
    * (color/-webkit-text-fill-color) to transparent, since that's what
    * "vazado" (hollow) actually means: no fill, outline only. */
   forceTransparentFill: boolean;
+  /**
+   * 'frame' only: 1 or 2 border layers, ordered OUTERMOST FIRST (so
+   * rendering them back-to-front in this order, then the real text on
+   * top, paints correctly -- see TextTool.ts's `_syncFrameBorderClones()`).
+   *
+   * These do NOT go on the real text's own `webkitTextStroke` -- a real
+   * `-webkit-text-stroke` is CENTERED on the glyph path, so half its width
+   * reaches INWARD and paints straight over what would otherwise be
+   * visible fill. Confirmed live: even a modest 3px stroke on a 700-weight
+   * 48px glyph visibly thinned it, and this preset specifically wants the
+   * OPPOSITE of "outline" (hollow/outline/splice all accept that thinning
+   * as part of their own look) -- a "sticker text" fill that stays fully
+   * chunky, with borders added purely OUTSIDE it.
+   *
+   * Each entry's `width` is already DOUBLED (2x the border's own visual
+   * thickness): applied via `-webkit-text-stroke` on a transparent-filled
+   * CLONE layer positioned exactly behind the real text (never on the
+   * real text itself), the clone's inward-reaching half lands exactly
+   * UNDER whatever's painted on top of it (the real text's own fill, or
+   * the next clone in) and is completely hidden there, while its outward
+   * -reaching half (equal to the intended visual thickness) is the only
+   * part left showing past that edge -- a real, crisp, anti-aliased
+   * native stroke that still only ever grows the glyph outward, matching
+   * how a true "outset border" should look.
+   */
+  frameBorders: Array<{ width: number; color: string }>;
 }
 
-const EMPTY_CSS: TextEffectCss = { textShadow: '', webkitTextStroke: '', forceTransparentFill: false };
+const EMPTY_CSS: TextEffectCss = { textShadow: '', webkitTextStroke: '', forceTransparentFill: false, frameBorders: [] };
 
 /**
  * Computes the CSS for one effect state. Every numeric field falls back to
@@ -227,23 +234,24 @@ export function buildTextEffectCss(state: TextEffectState): TextEffectCss {
   switch (style) {
     case 'shadow':
     case 'lift':
-      return { textShadow: `${ox}px ${oy}px ${blur}px ${rgba}`, webkitTextStroke: '', forceTransparentFill: false };
+      return { textShadow: `${ox}px ${oy}px ${blur}px ${rgba}`, webkitTextStroke: '', forceTransparentFill: false, frameBorders: [] };
 
     case 'hollow':
-      return { textShadow: '', webkitTextStroke: `${thickness}px ${rgba}`, forceTransparentFill: true };
+      return { textShadow: '', webkitTextStroke: `${thickness}px ${rgba}`, forceTransparentFill: true, frameBorders: [] };
 
     case 'outline':
-      return { textShadow: '', webkitTextStroke: `${thickness}px ${rgba}`, forceTransparentFill: false };
+      return { textShadow: '', webkitTextStroke: `${thickness}px ${rgba}`, forceTransparentFill: false, frameBorders: [] };
 
     case 'splice':
       return {
         textShadow: `${ox}px ${oy}px 0 ${rgba}`,
         webkitTextStroke: `${thickness}px ${rgba}`,
         forceTransparentFill: false,
+        frameBorders: [],
       };
 
     case 'echo':
-      return { textShadow: `${ox}px ${oy}px 0 ${rgba}`, webkitTextStroke: '', forceTransparentFill: false };
+      return { textShadow: `${ox}px ${oy}px 0 ${rgba}`, webkitTextStroke: '', forceTransparentFill: false, frameBorders: [] };
 
     case 'glitch': {
       // Fixed cyan/magenta channel split (chromatic aberration) -- `color`
@@ -251,7 +259,7 @@ export function buildTextEffectCss(state: TextEffectState): TextEffectCss {
       const sep = intensity;
       const cyan    = hexToRgba('#22d3ee', opacity);
       const magenta = hexToRgba('#ec4899', opacity);
-      return { textShadow: `${sep}px 0 0 ${cyan}, ${-sep}px 0 0 ${magenta}`, webkitTextStroke: '', forceTransparentFill: false };
+      return { textShadow: `${sep}px 0 0 ${cyan}, ${-sep}px 0 0 ${magenta}`, webkitTextStroke: '', forceTransparentFill: false, frameBorders: [] };
     }
 
     case 'neon':
@@ -262,7 +270,7 @@ export function buildTextEffectCss(state: TextEffectState): TextEffectCss {
         const layerAlpha = Math.max(0.15, opacity / i);
         layers.push(`0 0 ${radius}px ${hexToRgba(color, layerAlpha)}`);
       }
-      return { textShadow: layers.join(', '), webkitTextStroke: '', forceTransparentFill: false };
+      return { textShadow: layers.join(', '), webkitTextStroke: '', forceTransparentFill: false, frameBorders: [] };
     }
 
     case '3d': {
@@ -270,22 +278,30 @@ export function buildTextEffectCss(state: TextEffectState): TextEffectCss {
       for (let i = 1; i <= intensity; i++) {
         layers.push(`${ox * i}px ${oy * i}px 0 ${rgba}`);
       }
-      return { textShadow: layers.join(', '), webkitTextStroke: '', forceTransparentFill: false };
+      return { textShadow: layers.join(', '), webkitTextStroke: '', forceTransparentFill: false, frameBorders: [] };
     }
 
     case 'frame': {
+      // Both borders live on CLONE layers behind the real text, never on
+      // the real text's own webkitTextStroke -- see FrameBorders' own doc
+      // comment for why a real stroke on the text itself would visibly
+      // thin/erode its fill instead of just adding an outline around it.
+      // Each width is DOUBLED (2x its own visual thickness): the resulting
+      // clone's inward half lands under whatever paints on top of it and
+      // is hidden there, leaving only the intended visual thickness
+      // showing past that edge.
       const count = Number(state.effectBorderCount ?? d.effectBorderCount ?? 1);
-      const innerRing = ringShadow(thickness, rgba);
-      if (count < 2) {
-        return { textShadow: innerRing, webkitTextStroke: '', forceTransparentFill: false };
+      const frameBorders: Array<{ width: number; color: string }> = [];
+      if (count >= 2) {
+        const outerColor     = state.effectColor2 ?? d.effectColor2 ?? '#000000';
+        const outerThickness = state.effectThickness2 ?? d.effectThickness2 ?? 0;
+        // Measured from the glyph's own edge, so it must include the inner
+        // border's own thickness too, or it would sit UNDER the inner one
+        // instead of peeking out past it.
+        frameBorders.push({ width: 2 * (thickness + outerThickness), color: hexToRgba(outerColor, opacity) });
       }
-      const outerColor     = state.effectColor2 ?? d.effectColor2 ?? '#000000';
-      const outerThickness = state.effectThickness2 ?? d.effectThickness2 ?? 0;
-      const outerRing = ringShadow(thickness + outerThickness, hexToRgba(outerColor, opacity));
-      // Inner ring FIRST so it paints on top (closer to the text) -- see
-      // ringShadow()'s own doc comment on text-shadow's stacking order.
-      const textShadow = [innerRing, outerRing].filter(Boolean).join(', ');
-      return { textShadow, webkitTextStroke: '', forceTransparentFill: false };
+      frameBorders.push({ width: 2 * thickness, color: rgba });
+      return { textShadow: '', webkitTextStroke: '', forceTransparentFill: false, frameBorders };
     }
 
     default:
