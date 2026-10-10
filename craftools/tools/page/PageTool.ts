@@ -6,6 +6,7 @@ import { PaperTool, PAPER_TYPES, PAPER_SIZES, THEMES, PaperThemes, type PaperMet
 import { PropertyRenderer } from '../../utils/PropertyRenderer.js';
 import { MobileToolbar } from '../../utils/MobileToolbar.js';
 import { CropMarks, type CropMarksConfig, type CropMarksStyle } from '../../utils/CropMarks.js';
+import { PostKitBuilder } from '../../utils/PostKitBuilder.js';
 import './PageTool_Translations.js';
 
 // ─── Type helpers ─────────────────────────────────────────────────────────────
@@ -477,12 +478,17 @@ export class PageTool {
           // page-property tab, config read/written straight off `pageEl`.
           const htmlCropMarks = PageTool._renderCropMarksTabHtml(CropMarks.readConfig(pageEl));
 
+          // "Criar kits de postagem" -- not a page property but an action:
+          // clones this page into other social formats (PostKitBuilder.ts).
+          const htmlKits = PageTool._renderKitsTabHtml(PostKitBuilder.canBuildFrom(pageEl));
+
           PanelUI.withStatePreservation(panelBody, () => {
             panelBody.innerHTML =
               PanelUI.accordion('page-tamanho',    'straighten',  I18n.t('common.sectionTamanho') || 'Size & Position', htmlSize, { open: true }) +
               PanelUI.accordion('page-fundo',      'palette',     I18n.t('pageTool.background')   || 'Background',      htmlBackground) +
               PanelUI.accordion('page-papel',      'description', I18n.t('pageTool.customPaperTab') || 'Custom Paper',  htmlPaper) +
               PanelUI.accordion('page-cropmarks',  'content_cut', I18n.t('pageTool.cropMarksTab') || 'Crop Marks',      htmlCropMarks) +
+              PanelUI.accordion('page-kits',       'dynamic_feed', I18n.t('pageTool.kitsTab')       || 'Create post kits', htmlKits) +
               PanelUI.accordion('page-acoes',      'warning',     I18n.t('pageTool.actions')       || 'Actions',         htmlActions);
           });
 
@@ -501,6 +507,7 @@ export class PageTool {
           PanelUI.bindAccordions(panelBody);
           PageTool._bindPaperTab(panelBody, editor, pageEl);
           PageTool._bindCropMarksTab(panelBody, pageEl);
+          PageTool._bindKitsTab(panelBody, editor, pageEl);
         }
 
         let activeUnit = currentUnit;
@@ -996,6 +1003,47 @@ export class PageTool {
     });
   }
 
+  // ── "Criar kits de postagem" (post kits) tab ────────────────────────────
+  //
+  // One button. It opens PostKitDialog (which formats, and how to re-compose
+  // the art) and hands the choice to PostKitBuilder, which clones this page
+  // once per format and re-places/re-sizes every element on each clone.
+
+  private static _renderKitsTabHtml(supported: boolean): string {
+    return `
+      <div class="ct-field ct-field--block">
+        <p style="margin:0 0 10px; font-size:11px; color:var(--text-muted); line-height:1.45;">${I18n.t('pageTool.kitsHint')}</p>
+        <button type="button" class="craftools-topbtn" id="create-kits-btn" ${supported ? '' : 'disabled'}
+          style="width:100%; justify-content:center; gap:6px; ${supported ? '' : 'opacity:.5; cursor:not-allowed;'}">
+          <span class="material-symbols-outlined" style="font-size:16px;">dynamic_feed</span> ${I18n.t('pageTool.kitsButton')}
+        </button>
+        ${supported ? '' : `<p style="margin:8px 0 0; font-size:10px; color:var(--text-muted); line-height:1.4;">${I18n.t('pageTool.kitsUnsupported')}</p>`}
+      </div>
+    `;
+  }
+
+  private static _bindKitsTab(panelBody: HTMLElement, editor: HTMLElement, pageEl: HTMLElement): void {
+    const btn = panelBody.querySelector<HTMLButtonElement>('#create-kits-btn');
+    if (!btn || btn.disabled) return;
+
+    btn.addEventListener('click', async () => {
+      // Dynamic import, like the other tools this file lazily reaches for --
+      // the dialog is only needed once somebody actually opens it.
+      const { PostKitDialog } = await import('./PostKitDialog.js');
+      const choice = await PostKitDialog.open(pageEl);
+      if (!choice) return;
+
+      try {
+        const pages = PostKitBuilder.build(editor, pageEl, choice.targets, choice.mode);
+        Notify.toast(I18n.t('pageTool.kitsDone').replace('{n}', String(pages.length)), 'success');
+        pages[0]?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      } catch (err) {
+        console.error('[PageTool] post kit creation failed', err);
+        Notify.toast(I18n.t('pageTool.kitsError'), 'error');
+      }
+    });
+  }
+
   // ── "Marcas de Corte" (crop marks + bleed) tab ──────────────────────────
   //
   // Pure page-property tab -- no underlying element the way "Papel
@@ -1123,7 +1171,20 @@ export class PageTool {
     return px / (PX_PER_UNIT[tUnit] ?? 1);
   }
 
-  static _duplicatePage(editor: HTMLElement, pageEl: HTMLElement, alternated: boolean): void {
+  /**
+   * Duplicates `pageEl` right after itself (or after `opts.insertAfter`) and
+   * returns the new page.
+   *
+   * `opts.silent` skips the 'craftools-page-add' event and the scroll-into-
+   * view -- for callers that create several pages in one go (PostKitBuilder)
+   * and announce the whole batch once, so it is one undo step.
+   */
+  static _duplicatePage(
+    editor: HTMLElement,
+    pageEl: HTMLElement,
+    alternated: boolean,
+    opts: { insertAfter?: HTMLElement; silent?: boolean } = {},
+  ): HTMLElement {
     const clone = pageEl.cloneNode(true) as HTMLElement;
     clone.id = 'page-' + Date.now();
     delete (clone as HTMLElement & { _craftoolsEventsAttached?: boolean })._craftoolsEventsAttached;
@@ -1170,8 +1231,12 @@ export class PageTool {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const cl = cloneEls[i] as any;
 
-      cl._craftoolsMeta = orig._craftoolsMeta;
+      // Deep-copied (both are plain JSON-safe data -- same as Editor.ts's
+      // paste), not shared by reference: editing the duplicate's QR/shape/
+      // paper/... configuration used to silently change the original's too.
+      cl._craftoolsMeta = orig._craftoolsMeta ? JSON.parse(JSON.stringify(orig._craftoolsMeta)) : orig._craftoolsMeta;
       cl._craftoolsAutoResize = orig._craftoolsAutoResize;
+      cl._craftoolsVariable = orig._craftoolsVariable ? JSON.parse(JSON.stringify(orig._craftoolsVariable)) : orig._craftoolsVariable;
       cl.removeAttribute('data-linked-id');
 
       if (alternated) {
@@ -1202,7 +1267,7 @@ export class PageTool {
     }
 
     this.attachPageEvents(editor, clone);
-    pageEl.after(clone);
+    (opts.insertAfter ?? pageEl).after(clone);
 
     // Now that connectedCallback() has already derived the base
     // translate/rotate transform from the mirrored x/r attributes above,
@@ -1213,10 +1278,14 @@ export class PageTool {
       cl.style.transform = `${cl.style.transform} scaleX(-1)`.trim();
     });
 
-    document.dispatchEvent(new CustomEvent('craftools-page-add', { bubbles: true }));
+    if (!opts.silent) {
+      document.dispatchEvent(new CustomEvent('craftools-page-add', { bubbles: true }));
 
-    // Rolagem suave para a nova página
-    clone.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      // Rolagem suave para a nova página
+      clone.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+
+    return clone;
   }
 
   static addNewPage(editor: HTMLElement): void {
