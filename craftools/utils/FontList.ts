@@ -17,7 +17,7 @@
  *    _renderTextFont() -- desktop never had an equivalent.
  */
 
-import { loadFontCatalog, type ApiFontFamily } from './ApiDataLoader.ts';
+import { loadFontCatalog, getCachedFontCatalog, type ApiFontFamily } from './ApiDataLoader.ts';
 
 /**
  * Base font catalog fallback -- used verbatim whenever loadFontCatalog()
@@ -62,6 +62,36 @@ export async function getActiveFonts(): Promise<string[]> {
     return catalog.map(f => f.name);
   }
   return FONTS;
+}
+
+/**
+ * Every font name this app can offer RIGHT NOW: the static catalog, then any
+ * family craftools_api has registered (only once that catalog has actually
+ * been fetched -- see loadAllFontNames()), then the fonts the user typed in
+ * or listed from their own device. Deduped, static order first so the
+ * catalog's own ordering stays stable as the rest arrives.
+ */
+export function getAllFontNames(): string[] {
+  const names = [...FONTS];
+  const seen = new Set(names);
+
+  const add = (name: string | undefined): void => {
+    if (name && !seen.has(name)) {
+      seen.add(name);
+      names.push(name);
+    }
+  };
+
+  getCachedFontCatalog()?.forEach(family => add(family.name));
+  getSavedLocalFonts().forEach(add);
+
+  return names;
+}
+
+/** Same as getAllFontNames(), but waits for the API catalog first. */
+export async function loadAllFontNames(): Promise<string[]> {
+  await loadFontCatalog().catch(() => null);
+  return getAllFontNames();
 }
 
 /** Creates (once) or reuses a `<link rel="stylesheet">` by id and points it at `href`. */

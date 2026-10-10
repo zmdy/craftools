@@ -256,6 +256,16 @@ export async function loadFontCatalog(): Promise<ApiFontFamily[] | null> {
   return null;
 }
 
+/**
+ * The font catalog if it has already been fetched, else null -- never
+ * triggers a request. For synchronous code (LetteringGenerator's random
+ * font draw) that wants "every font we know about" without being able to
+ * await loadFontCatalog().
+ */
+export function getCachedFontCatalog(): ApiFontFamily[] | null {
+  return _cache.fontCatalog ?? null;
+}
+
 export function invalidateApiDataCache(): void {
   delete _cache.gridSizes;
   delete _cache.albumTemplates;

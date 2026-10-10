@@ -19,6 +19,76 @@
  */
 
 import type { Section, Field } from '../types/PropertySchema';
+import { PropertyRenderer } from './PropertyRenderer';
+import { EFFECT_FIELD_VISIBILITY } from './TextEffects';
+
+// ── Text effects ──────────────────────────────────────────────────────────────
+
+/**
+ * Builds the `hidden` predicate for one of "Efeitos de Texto"'s tunable
+ * sub-fields (color/offset/blur/thickness/intensity/opacity) -- visible
+ * only while the currently-picked `effectStyle` actually uses that
+ * particular knob (see TextEffects.ts's EFFECT_FIELD_VISIBILITY), and
+ * always hidden while no effect ('none') is picked at all.
+ */
+function hiddenForEffectField(field: keyof typeof EFFECT_FIELD_VISIBILITY): (el: HTMLElement) => boolean {
+  return (el) => {
+    const style = String(PropertyRenderer._readState(el).effectStyle || 'none');
+    if (style === 'none') return true;
+    return !(EFFECT_FIELD_VISIBILITY[field] as string[]).includes(style);
+  };
+}
+
+/** "Moldura" (frame)'s own border-count picker -- visible only for that
+ * one preset (the count itself doesn't apply to any other style). */
+function hiddenUnlessFrame(el: HTMLElement): boolean {
+  return String(PropertyRenderer._readState(el).effectStyle || 'none') !== 'frame';
+}
+
+/** "Moldura"'s 2nd (outer) border color/thickness -- visible only for
+ * that preset AND only while its own border-count picker is set to 2. */
+function hiddenUnlessFrameWithTwoBorders(el: HTMLElement): boolean {
+  const state = PropertyRenderer._readState(el);
+  if (String(state.effectStyle || 'none') !== 'frame') return true;
+  return Number(state.effectBorderCount ?? 1) < 2;
+}
+
+/**
+ * "Efeitos de Texto" -- Canva-style grid of preset text effects (Shadow/
+ * Lift/Hollow/Outline/Splice/Echo/Glitch/Neon/Glow/3D/Frame), each with a
+ * handful of tunable knobs that only show up when the picked preset actually
+ * uses them. Shared by the Text and Lettering tools: both store the same flat
+ * `effect*` keys and render them through TextEffects.ts's
+ * buildTextEffectCss(), so the picker thumbnails, the panel and the real
+ * element can never disagree about what a preset looks like.
+ *
+ * The labels live in the 'textTool' i18n namespace -- a tool using this
+ * section must import TextTool_Translations.js.
+ */
+export const textEffectsSection = (): Section => ({
+  section: 'Text Effects',
+  i18nKey: 'textTool.effectsSection',
+  icon: 'styles',
+  fields: [
+    { type: 'text-effect-style', key: 'effectStyle', label: 'Style', i18nKey: 'textTool.effectStyleLabel' },
+    { type: 'color', key: 'effectColor', label: 'Effect color', i18nKey: 'textTool.effectColor', hidden: hiddenForEffectField('effectColor') },
+    { type: 'slider', key: 'effectOffsetX', label: 'Horizontal offset', i18nKey: 'textTool.effectOffsetX', min: -30, max: 30, step: 1, hidden: hiddenForEffectField('effectOffsetX') },
+    { type: 'slider', key: 'effectOffsetY', label: 'Vertical offset', i18nKey: 'textTool.effectOffsetY', min: -30, max: 30, step: 1, hidden: hiddenForEffectField('effectOffsetY') },
+    { type: 'slider', key: 'effectBlur', label: 'Blur', i18nKey: 'textTool.effectBlur', min: 0, max: 40, step: 1, hidden: hiddenForEffectField('effectBlur') },
+    { type: 'slider', key: 'effectThickness', label: 'Thickness', i18nKey: 'textTool.effectThickness', min: 0, max: 12, step: 1, hidden: hiddenForEffectField('effectThickness') },
+    {
+      type: 'pill-group', key: 'effectBorderCount', label: 'Borders', i18nKey: 'textTool.effectBorderCount', hidden: hiddenUnlessFrame,
+      options: [
+        { value: '1', label: '1 border', i18nKey: 'textTool.oneBorder' },
+        { value: '2', label: '2 borders', i18nKey: 'textTool.twoBorders' },
+      ],
+    },
+    { type: 'color', key: 'effectColor2', label: 'Outer border color', i18nKey: 'textTool.effectColor2', hidden: hiddenUnlessFrameWithTwoBorders },
+    { type: 'slider', key: 'effectThickness2', label: 'Outer border thickness', i18nKey: 'textTool.effectThickness2', min: 0, max: 12, step: 1, hidden: hiddenUnlessFrameWithTwoBorders },
+    { type: 'slider', key: 'effectIntensity', label: 'Intensity', i18nKey: 'textTool.effectIntensity', min: 1, max: 8, step: 1, hidden: hiddenForEffectField('effectIntensity') },
+    { type: 'slider', key: 'effectOpacity', label: 'Opacity', i18nKey: 'textTool.effectOpacity', min: 0.1, max: 1, step: 0.05, hidden: hiddenForEffectField('effectOpacity') },
+  ],
+});
 
 // ── Shape ─────────────────────────────────────────────────────────────────────
 

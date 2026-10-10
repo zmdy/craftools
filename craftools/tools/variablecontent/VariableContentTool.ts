@@ -786,6 +786,8 @@ export class VariableContentTool extends BaseTool {
                 selectAll: 'Marcar todas',
                 clearAll: 'Limpar seleção',
                 hint: 'Se nenhuma fonte estiver marcada, o sorteio usa todo o catálogo. Marque fontes específicas para restringir o sorteio a só elas.',
+                search: 'Buscar fonte...',
+                count: '{n} fontes',
               },
             ),
           },

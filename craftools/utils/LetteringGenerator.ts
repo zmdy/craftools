@@ -18,7 +18,8 @@
  */
 
 import { normalizeValue, cssFromValue } from './ColorPickerUI.js';
-import { FONTS } from './FontList.js';
+import { getAllFontNames } from './FontList.js';
+import { buildTextEffectCss, getEffectPreset, type TextEffectCss, type TextEffectState } from './TextEffects.js';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -57,7 +58,13 @@ export interface LetteringTokenOverride {
 
 export type LetteringArrangement = 'flow' | 'curve' | 'circular' | 'repeatLines' | 'repeatColumns';
 
-export interface LetteringMeta {
+/**
+ * `extends TextEffectState`: the "Efeitos de Texto" keys are the very same
+ * flat ones the Text tool keeps (effectStyle/effectColor/...), so both tools
+ * share TextEffects.ts's builder and the panel section. All optional --
+ * metas saved before this existed simply have no effect.
+ */
+export interface LetteringMeta extends TextEffectState {
   text: string;
   splitMode: 'letter' | 'word';
   arrangement: LetteringArrangement;
@@ -169,6 +176,9 @@ export function defaultLetteringMeta(): LetteringMeta {
 
     background: defaultLetteringBackground(),
 
+    effectStyle: 'none',
+    ...getEffectPreset('none').defaults,
+
     overrides: {},
   };
 }
@@ -238,7 +248,7 @@ export class LetteringGenerator {
     // Empty fontPool (the default -- see LetteringMeta.fontPool's doc
     // comment) means "no restriction", so this falls back to the full
     // catalog exactly like before this field existed.
-    const fontChoices    = meta.fontPool && meta.fontPool.length ? meta.fontPool : FONTS;
+    const fontChoices    = meta.fontPool && meta.fontPool.length ? meta.fontPool : getAllFontNames();
     const fontPick       = fontChoices.length ? fontChoices[Math.floor(rng() * fontChoices.length)] : meta.font;
     const colorPick      = meta.colorPalette.length
       ? meta.colorPalette[Math.floor(rng() * meta.colorPalette.length)]
@@ -326,10 +336,11 @@ export class LetteringGenerator {
       const x = radius * Math.cos(angleRad);
       const y = radius * Math.sin(angleRad);
       const rotate = angleDeg + 90 + style.rotate * 0.3;
-      const colorCss = this._colorCss(style.colorRaw);
+      const fx = buildTextEffectCss(meta);
+      const colorCss = this._colorCss(style.colorRaw, fx) + this._effectCss(fx);
       const transform = `translate(-50%, -50%) translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) rotate(${rotate.toFixed(1)}deg) scale(${style.scale.toFixed(2)})`;
       const bg = meta.background.enabled ? this._backgroundHtml(meta.background) : '';
-      return `<span class="ct-lettering-token" data-ct-token="${tok.flatIndex}" style="position:absolute;left:50%;top:50%;transform:${transform};font-family:${this._esc(style.fontFamily)};font-size:${meta.fontSize}px;line-height:1;${colorCss}opacity:${style.opacity.toFixed(2)};white-space:pre;">${bg}<span style="position:relative;">${this._escText(tok.char)}</span></span>`;
+      return `<span class="ct-lettering-token" data-ct-token="${tok.flatIndex}" style="position:absolute;left:50%;top:50%;transform:${transform};font-family:${this._esc(style.fontFamily)};font-size:${meta.fontSize}px;line-height:1;${colorCss}opacity:${style.opacity.toFixed(2)};white-space:pre;">${bg}${this._frameLayersHtml(fx, tok.char)}<span style="position:relative;">${this._escText(tok.char)}</span></span>`;
     }).join('');
 
     return `<div class="ct-lettering-circular" style="position:relative;width:100%;height:100%;">${spans}</div>`;
@@ -348,13 +359,41 @@ export class LetteringGenerator {
   }
 
   private static _tokenSpanHtml(meta: LetteringMeta, flatIndex: number, char: string, style: ResolvedStyle): string {
-    const colorCss = this._colorCss(style.colorRaw);
+    const fx = buildTextEffectCss(meta);
+    const colorCss = this._colorCss(style.colorRaw, fx) + this._effectCss(fx);
     const transform = `translateY(${style.dy.toFixed(1)}px) rotate(${style.rotate.toFixed(1)}deg) skew(${style.skew.toFixed(1)}deg) scale(${style.scale.toFixed(2)})`;
     const bg = meta.background.enabled ? this._backgroundHtml(meta.background) : '';
-    return `<span class="ct-lettering-token" data-ct-token="${flatIndex}" style="position:relative;display:inline-block;transform:${transform};font-family:${this._esc(style.fontFamily)};font-size:${meta.fontSize}px;line-height:1;${colorCss}opacity:${style.opacity.toFixed(2)};margin-right:${meta.letterSpacing}px;white-space:pre;">${bg}<span style="position:relative;">${this._escText(char)}</span></span>`;
+    return `<span class="ct-lettering-token" data-ct-token="${flatIndex}" style="position:relative;display:inline-block;transform:${transform};font-family:${this._esc(style.fontFamily)};font-size:${meta.fontSize}px;line-height:1;${colorCss}opacity:${style.opacity.toFixed(2)};margin-right:${meta.letterSpacing}px;white-space:pre;">${bg}${this._frameLayersHtml(fx, char)}<span style="position:relative;">${this._escText(char)}</span></span>`;
   }
 
-  private static _colorCss(raw: string): string {
+  /**
+   * The text-shadow / stroke half of a text effect (TextEffects.ts) as inline
+   * CSS for one token. Applied to every token, so the effect follows each
+   * letter through its own rotation/scale/skew like its fill does.
+   */
+  private static _effectCss(fx: TextEffectCss): string {
+    return (fx.textShadow ? `text-shadow:${fx.textShadow};` : '')
+         + (fx.webkitTextStroke ? `-webkit-text-stroke:${fx.webkitTextStroke};` : '');
+  }
+
+  /**
+   * "Moldura": its 1-2 borders are stroke-only copies of the glyph stacked
+   * behind it (a real `-webkit-text-stroke` on the glyph itself would eat
+   * into its fill -- see TextEffectCss.frameBorders). Positioned over the
+   * token's own box, before the real glyph in DOM order so they paint under
+   * it; outermost border first.
+   */
+  private static _frameLayersHtml(fx: TextEffectCss, char: string): string {
+    return fx.frameBorders.map(border =>
+      `<span aria-hidden="true" style="position:absolute;left:0;top:0;color:transparent;-webkit-text-fill-color:transparent;-webkit-text-stroke:${border.width}px ${this._esc(border.color)};pointer-events:none;white-space:pre;">${this._escText(char)}</span>`
+    ).join('');
+  }
+
+  private static _colorCss(raw: string, fx?: TextEffectCss): string {
+    // "Vazado" (hollow) = outline only: no fill at all, gradient or not.
+    if (fx?.forceTransparentFill) {
+      return 'color:transparent;-webkit-text-fill-color:transparent;';
+    }
     const v = normalizeValue(raw);
     if (v.mode === 'gradient') {
       return `background:${cssFromValue(v)};-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;color:transparent;`;

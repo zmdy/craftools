@@ -44,6 +44,9 @@ I18n.addTranslations('letteringTool', {
         fontPoolClearAll: "Limpar seleção",
         fontPoolHint: "Se nenhuma fonte estiver marcada, o sorteio usa todo o catálogo (comportamento padrão). Marque fontes específicas para restringir o sorteio a só elas.",
 
+        fontPoolSearch: "Buscar fonte...",
+        fontPoolCount: "{n} fontes",
+
         color: "Cor",
         colorRandom: "Cor aleatória por letra",
         colorPalette: "Cor da paleta",
@@ -109,6 +112,9 @@ I18n.addTranslations('letteringTool', {
         fontPoolClearAll: "Clear selection",
         fontPoolHint: "If no font is checked, the picker draws from the whole catalog (default behavior). Check specific fonts to restrict the random draw to just those.",
 
+        fontPoolSearch: "Search fonts...",
+        fontPoolCount: "{n} fonts",
+
         color: "Color",
         colorRandom: "Random color per letter",
         colorPalette: "Palette color",
@@ -173,6 +179,9 @@ I18n.addTranslations('letteringTool', {
         fontPoolSelectAll: "Marcar todas",
         fontPoolClearAll: "Limpiar selección",
         fontPoolHint: "Si no hay ninguna fuente marcada, el sorteo usa todo el catálogo (comportamiento por defecto). Marca fuentes específicas para restringir el sorteo solo a ellas.",
+
+        fontPoolSearch: "Buscar fuente...",
+        fontPoolCount: "{n} fuentes",
 
         color: "Color",
         colorRandom: "Color aleatorio por letra",

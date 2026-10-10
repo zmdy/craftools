@@ -13,7 +13,7 @@
 import { BaseTool } from '../BaseTool';
 import { ToolRegistry } from '../../utils/ToolRegistry';
 import { PropertyRenderer } from '../../utils/PropertyRenderer';
-import { formaSection, sizePositionSection, pageAlignSection, contentAlignSection, backgroundSection, fontStyleField } from '../../utils/CommonSchema';
+import { formaSection, sizePositionSection, pageAlignSection, contentAlignSection, backgroundSection, fontStyleField, textEffectsSection } from '../../utils/CommonSchema';
 import { AutoFitText } from '../../utils/AutoFitText.js';
 import { withEmojiFallback } from '../../utils/EmojiFont.js';
 import { normalizeValue as normalizeColorValue, type ColorPickerValue } from '../../utils/ColorPickerUI';
@@ -21,7 +21,7 @@ import { AppSettings } from '../../utils/AppSettings.js';
 import type { PropertySchema } from '../../types/PropertySchema';
 import '../../components/CtFontSelect.js';
 import { FONTS, loadGoogleFonts, getSavedLocalFonts } from '../../utils/FontList.js';
-import { applyTextEffect, buildTextEffectCss, getEffectPreset, EFFECT_FIELD_VISIBILITY, type TextEffectState } from '../../utils/TextEffects.js';
+import { applyTextEffect, buildTextEffectCss, getEffectPreset, type TextEffectState } from '../../utils/TextEffects.js';
 // Was never imported anywhere in the app -- the whole 'textTool' i18n
 // namespace this registers (propsTitle/typography/color/... and now the
 // "Efeitos de Texto" keys below) silently never loaded, so every schema
@@ -31,35 +31,6 @@ import { applyTextEffect, buildTextEffectCss, getEffectPreset, EFFECT_FIELD_VISI
 // never registered, and tr() can't tell that apart from "translated but
 // happens to equal the key" -- it just falls back silently either way.
 import './TextTool_Translations.js';
-
-/**
- * Builds the `hidden` predicate for one of "Efeitos de Texto"'s tunable
- * sub-fields (color/offset/blur/thickness/intensity/opacity) -- visible
- * only while the currently-picked `effectStyle` actually uses that
- * particular knob (see TextEffects.ts's EFFECT_FIELD_VISIBILITY), and
- * always hidden while no effect ('none') is picked at all.
- */
-function hiddenForEffectField(field: keyof typeof EFFECT_FIELD_VISIBILITY): (el: HTMLElement) => boolean {
-  return (el) => {
-    const style = String(PropertyRenderer._readState(el).effectStyle || 'none');
-    if (style === 'none') return true;
-    return !(EFFECT_FIELD_VISIBILITY[field] as string[]).includes(style);
-  };
-}
-
-/** "Moldura" (frame)'s own border-count picker -- visible only for that
- * one preset (the count itself doesn't apply to any other style). */
-function hiddenUnlessFrame(el: HTMLElement): boolean {
-  return String(PropertyRenderer._readState(el).effectStyle || 'none') !== 'frame';
-}
-
-/** "Moldura"'s 2nd (outer) border color/thickness -- visible only for
- * that preset AND only while its own border-count picker is set to 2. */
-function hiddenUnlessFrameWithTwoBorders(el: HTMLElement): boolean {
-  const state = PropertyRenderer._readState(el);
-  if (String(state.effectStyle || 'none') !== 'frame') return true;
-  return Number(state.effectBorderCount ?? 1) < 2;
-}
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -418,37 +389,8 @@ export class TextTool extends BaseTool {
           { type: 'color-picker', key: 'color', label: 'Color', i18nKey: 'textTool.color' },
         ],
       },
-      {
-        // "Efeitos de Texto" -- Canva-style grid of preset text effects
-        // (Shadow/Lift/Hollow/Outline/Splice/Echo/Glitch/Neon/Glow/3D),
-        // each with a handful of tunable knobs (color/offset/blur/
-        // thickness/intensity/opacity) that only show up when the picked
-        // preset actually uses them -- see TextEffects.ts for the shared
-        // CSS builder both this panel and the style grid's own preview
-        // thumbnails render through.
-        section: 'Text Effects',
-        i18nKey: 'textTool.effectsSection',
-        icon: 'styles',
-        fields: [
-          { type: 'text-effect-style', key: 'effectStyle', label: 'Style', i18nKey: 'textTool.effectStyleLabel' },
-          { type: 'color', key: 'effectColor', label: 'Effect color', i18nKey: 'textTool.effectColor', hidden: hiddenForEffectField('effectColor') },
-          { type: 'slider', key: 'effectOffsetX', label: 'Horizontal offset', i18nKey: 'textTool.effectOffsetX', min: -30, max: 30, step: 1, hidden: hiddenForEffectField('effectOffsetX') },
-          { type: 'slider', key: 'effectOffsetY', label: 'Vertical offset', i18nKey: 'textTool.effectOffsetY', min: -30, max: 30, step: 1, hidden: hiddenForEffectField('effectOffsetY') },
-          { type: 'slider', key: 'effectBlur', label: 'Blur', i18nKey: 'textTool.effectBlur', min: 0, max: 40, step: 1, hidden: hiddenForEffectField('effectBlur') },
-          { type: 'slider', key: 'effectThickness', label: 'Thickness', i18nKey: 'textTool.effectThickness', min: 0, max: 12, step: 1, hidden: hiddenForEffectField('effectThickness') },
-          {
-            type: 'pill-group', key: 'effectBorderCount', label: 'Borders', i18nKey: 'textTool.effectBorderCount', hidden: hiddenUnlessFrame,
-            options: [
-              { value: '1', label: '1 border', i18nKey: 'textTool.oneBorder' },
-              { value: '2', label: '2 borders', i18nKey: 'textTool.twoBorders' },
-            ],
-          },
-          { type: 'color', key: 'effectColor2', label: 'Outer border color', i18nKey: 'textTool.effectColor2', hidden: hiddenUnlessFrameWithTwoBorders },
-          { type: 'slider', key: 'effectThickness2', label: 'Outer border thickness', i18nKey: 'textTool.effectThickness2', min: 0, max: 12, step: 1, hidden: hiddenUnlessFrameWithTwoBorders },
-          { type: 'slider', key: 'effectIntensity', label: 'Intensity', i18nKey: 'textTool.effectIntensity', min: 1, max: 8, step: 1, hidden: hiddenForEffectField('effectIntensity') },
-          { type: 'slider', key: 'effectOpacity', label: 'Opacity', i18nKey: 'textTool.effectOpacity', min: 0.1, max: 1, step: 0.05, hidden: hiddenForEffectField('effectOpacity') },
-        ],
-      },
+      // "Efeitos de Texto" -- see CommonSchema.ts's textEffectsSection().
+      textEffectsSection(),
       backgroundSection(),
       formaSection({ margin: true }),
       sizePositionSection({ autoFit: true }),

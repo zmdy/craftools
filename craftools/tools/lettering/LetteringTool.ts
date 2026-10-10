@@ -13,14 +13,18 @@
 import { BaseTool } from '../BaseTool';
 import { ToolRegistry } from '../../utils/ToolRegistry';
 import { PropertyRenderer } from '../../utils/PropertyRenderer';
-import { sizePositionSection, zIndexSection } from '../../utils/CommonSchema';
+import { sizePositionSection, zIndexSection, textEffectsSection } from '../../utils/CommonSchema';
 import {
   LetteringGenerator, defaultLetteringMeta, defaultLetteringBackground,
   type LetteringMeta, type LetteringBackground,
 } from '../../utils/LetteringGenerator';
 import { renderLetteringFontPoolField } from '../../utils/LetteringFontPoolField';
+import { getEffectPreset } from '../../utils/TextEffects';
+import { loadAllFontNames } from '../../utils/FontList.js';
 import { I18n } from '../../settings/Translations.js';
 import './LetteringTool_Translations.js';
+// The "Efeitos de Texto" section's labels live in the Text tool's namespace.
+import '../text/TextTool_Translations.js';
 import type { PropertySchema } from '../../types/PropertySchema';
 
 const s = (key: string): string => I18n.t('letteringTool.' + key);
@@ -33,6 +37,13 @@ const BG_KEYS: Record<string, keyof LetteringBackground> = {
   bgPadding:      'padding',
   bgBlobSeed:     'blobSeed',
 };
+
+/** The flat "Efeitos de Texto" keys (same ones the Text tool stores). */
+const EFFECT_KEYS = [
+  'effectStyle', 'effectColor', 'effectOffsetX', 'effectOffsetY', 'effectBlur',
+  'effectThickness', 'effectIntensity', 'effectOpacity',
+  'effectBorderCount', 'effectColor2', 'effectThickness2',
+] as const;
 
 type MetaElement = HTMLElement & { _craftoolsMeta?: LetteringMeta };
 
@@ -63,6 +74,12 @@ export class LetteringTool extends BaseTool {
   // ── Creation ────────────────────────────────────────────────────────────
 
   static createElement(_type?: string, _editor?: unknown): HTMLElement {
+    // The random per-letter font draw picks from every font known at that
+    // moment (LetteringGenerator -> FontList.getAllFontNames()), which only
+    // includes craftools_api's catalog once it has been fetched -- start
+    // that now, fire-and-forget, so it is usually there by the first edit.
+    void loadAllFontNames();
+
     const el = document.createElement('craftools-element') as MetaElement;
     el.setAttribute('x', '50');
     el.setAttribute('y', '50');
@@ -130,6 +147,15 @@ export class LetteringTool extends BaseTool {
       'repeatCount', 'repeatSpacing', 'repeatVariation',
     ];
     keys.forEach(k => { if (!(k in existing) && meta[k] !== undefined) patch[k] = meta[k] as unknown; });
+
+    // "Efeitos de Texto": a meta saved before this existed has none of
+    // these, so fall back to the 'none' preset (a true no-op) for the panel.
+    const effectDefaults = { effectStyle: 'none', ...getEffectPreset('none').defaults } as Record<string, unknown>;
+    EFFECT_KEYS.forEach(k => {
+      if (k in existing) return;
+      const value = (meta as unknown as Record<string, unknown>)[k] ?? effectDefaults[k];
+      if (value !== undefined) patch[k] = value;
+    });
 
     const bg = { ...defaultLetteringBackground(), ...(meta.background ?? {}) };
     if (!('bgEnabled' in existing)) patch.bgEnabled = bg.enabled;
@@ -241,11 +267,16 @@ export class LetteringTool extends BaseTool {
             render: (el: HTMLElement, onChange: (v: unknown) => void) => renderLetteringFontPoolField(
               () => { const v = PropertyRenderer._readState(el).fontPool; return Array.isArray(v) ? v as string[] : []; },
               onChange as (v: string[]) => void,
-              { selectAll: s('fontPoolSelectAll'), clearAll: s('fontPoolClearAll'), hint: s('fontPoolHint') },
+              { selectAll: s('fontPoolSelectAll'), clearAll: s('fontPoolClearAll'), hint: s('fontPoolHint'), search: s('fontPoolSearch'), count: s('fontPoolCount') },
             ),
           },
         ],
       }] : []),
+      // "Efeitos de Texto" -- same section, presets and knobs as the Text
+      // tool (shadow/lift/hollow/outline/splice/echo/glitch/neon/glow/3D/
+      // frame); applied to every letter, so it follows each one's own
+      // rotation/size/skew.
+      textEffectsSection(),
       ...(isCurveLike ? [{
         section: 'Curve',
         i18nKey: 'letteringTool.sectionCurve',
@@ -361,6 +392,19 @@ export class LetteringTool extends BaseTool {
     ];
   }
 
+  /**
+   * Re-renders the properties panel for `element`, but only if it is the
+   * one currently shown -- a panel-originated change does not refresh its
+   * own sibling fields (see TextTool.ts's matching helper), and picking an
+   * effect has to show/hide the right sliders and their reseeded values.
+   */
+  private static _refreshPanelIfShowing(element: HTMLElement): void {
+    const panelBody = document.getElementById('panel-body') as (HTMLElement & { _ctRenderedElement?: HTMLElement }) | null;
+    if (panelBody && panelBody._ctRenderedElement === element) {
+      this.renderPropertiesPanel(panelBody, element);
+    }
+  }
+
   // ── Apply ───────────────────────────────────────────────────────────────
 
   protected static _applyProperty(element: HTMLElement, key: string, value: unknown): void {
@@ -391,6 +435,27 @@ export class LetteringTool extends BaseTool {
       const background = { ...defaultLetteringBackground(), ...(meta.background ?? {}), enabled: Boolean(value) };
       setMeta(element, { background });
       LetteringTool._regenerate(element);
+      return;
+    }
+
+    if (key === 'effectStyle') {
+      // Reseed every OTHER effect field to the picked preset's own defaults
+      // (same as the Text tool), so the sliders show numbers that match what
+      // is actually rendering instead of values tuned for another preset.
+      const preset = getEffectPreset(String(value));
+      const seeded = { ...PropertyRenderer._readState(element), ...preset.defaults, effectStyle: String(value) };
+      element.dataset.ctState = JSON.stringify(seeded);
+      setMeta(element, { ...preset.defaults, effectStyle: String(value) } as Partial<LetteringMeta>);
+      LetteringTool._regenerate(element);
+      LetteringTool._refreshPanelIfShowing(element);
+      return;
+    }
+
+    if (key === 'effectBorderCount') {
+      // Also decides whether the outer border's own fields show at all.
+      setMeta(element, { effectBorderCount: String(value) });
+      LetteringTool._regenerate(element);
+      LetteringTool._refreshPanelIfShowing(element);
       return;
     }
 
