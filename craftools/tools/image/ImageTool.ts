@@ -19,6 +19,9 @@ import * as ImageQuality from '../../utils/ImageQuality.js';
 import { renderExtractPalettePanel } from '../../utils/ImagePaletteExtractor.js';
 import { renderImageAiPanel, type ImageAiHost } from './ImageAiPanel.js';
 import type { PropertySchema } from '../../types/PropertySchema';
+// Registers the 'imageTool' i18n namespace its panel labels (i18nKey) resolve through --
+// without this import they silently fall back to their English literals.
+import './ImageTool_Translations.js';
 
 // Filter keys that map to CSS filter functions
 const FILTER_KEYS = [

@@ -10,6 +10,9 @@ import { zIndexSection, fontStyleField } from '../../utils/CommonSchema';
 import { withEmojiFallback } from '../../utils/EmojiFont.js';
 import { normalizeValue as normalizeColorValue, type ColorPickerValue } from '../../utils/ColorPickerUI';
 import type { PropertySchema } from '../../types/PropertySchema';
+// Registers the 'curvedTextTool' i18n namespace its panel labels (i18nKey) resolve through --
+// without this import they silently fall back to their English literals.
+import './CurvedTextTool_Translations.js';
 
 interface CurvedTextState {
   text:          string;

@@ -6,6 +6,9 @@ import { parseVariableBinding, stringifyVariableBinding } from '../../utils/fiel
 import { QrCode, type EcLevel } from '../../utils/QrCode';
 import type { VariableBinding } from '../../utils/VariableEngine';
 import type { PropertySchema } from '../../types/PropertySchema';
+// Registers the 'qrTool' i18n namespace its panel labels (i18nKey) resolve through --
+// without this import they silently fall back to their English literals.
+import './QRCodeTool_Translations.js';
 
 /**
  * QRCodeTool
