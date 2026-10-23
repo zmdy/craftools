@@ -37,6 +37,7 @@ import { ImageEnhancer, type EnhanceProfile } from '../../utils/ImageEnhancer.js
 import { PanelUI } from '../../utils/PanelUI.js';
 import { Notify } from '../../utils/Notify.js';
 import type { PropertySchema } from '../../types/PropertySchema';
+import { renderAiSettingsSection } from './AiSettingsPanel.js';
 import './SettingsTool_Translations.js';
 
 // Side-effect imports so IconLibrary.getPacks() has something to list --
@@ -91,6 +92,10 @@ export class SettingsTool {
     });
 
     SettingsTool._renderEnhanceSection(panelBody);
+
+    // API keys, models, prices, spend and the generated-image library for the
+    // Image tool's AI tab. Rebuilding the whole panel keeps the key badges in step.
+    renderAiSettingsSection(panelBody, () => SettingsTool._render(panelBody));
 
     const resetBtn = document.createElement('button');
     resetBtn.type = 'button';

@@ -17,6 +17,7 @@ import { ImageEnhancer, type EnhanceProfile } from '../../utils/ImageEnhancer.js
 import { AppSettings } from '../../utils/AppSettings.js';
 import * as ImageQuality from '../../utils/ImageQuality.js';
 import { renderExtractPalettePanel } from '../../utils/ImagePaletteExtractor.js';
+import { renderImageAiPanel, type ImageAiHost } from './ImageAiPanel.js';
 import type { PropertySchema } from '../../types/PropertySchema';
 
 // Filter keys that map to CSS filter functions
@@ -271,6 +272,71 @@ export class ImageTool extends BaseTool {
     });
   }
 
+  /** What the AI tab needs from this element (see ImageAiPanel.ts's ImageAiHost). */
+  private static _aiHost(element: HTMLElement): ImageAiHost {
+    const el = element as HTMLElement & {
+      pw?: number; ph?: number; unitW?: string; unitH?: string; _applyTransform?: () => void;
+    };
+
+    return {
+      getSrc: () => getMeta(element).src,
+      hasPhoto: () => {
+        const src = getMeta(element).src;
+        return !!src && !src.startsWith('data:image/svg+xml');
+      },
+      getFrameAspect: () => {
+        const w = el.pw && el.unitW === el.unitH ? el.pw : element.offsetWidth;
+        const h = el.ph && el.unitW === el.unitH ? el.ph : element.offsetHeight;
+        return w > 0 && h > 0 ? w / h : 1;
+      },
+      // A photo in an album cell must keep the cell's shape.
+      canResizeFrame: () => !element.closest('.craftools-grid-container, .craftools-grid-cell'),
+      apply: (src, { aspect, resizeFrame }) => {
+        ImageTool._applyProperty(element, 'src', src);
+
+        // Reshape the frame to the new proportion, keeping its width.
+        if (resizeFrame && el.pw && el.unitW === el.unitH && el._applyTransform) {
+          el.ph = el.pw / aspect;
+          el._applyTransform();
+        }
+
+        element.dispatchEvent(new CustomEvent('craftools-element-change', { bubbles: true, detail: { element } }));
+        ImageTool._refreshPanelIfShowing(element);
+      },
+    };
+  }
+
+  private static _refreshPanelIfShowing(element: HTMLElement): void {
+    const panelBody = document.getElementById('panel-body') as (HTMLElement & { _ctRenderedElement?: HTMLElement }) | null;
+    if (panelBody && panelBody._ctRenderedElement === element) {
+      this.renderPropertiesPanel(panelBody, element);
+    }
+  }
+
+  /** Ctx-bar "AI" button: brings the panel's AI tab into view for `element`. */
+  private static _openAiSection(element: HTMLElement): void {
+    const panelBody = document.getElementById('panel-body') as (HTMLElement & { _ctRenderedElement?: HTMLElement }) | null;
+    if (!panelBody) return;
+
+    const rightPanel = document.getElementById('right-panel');
+    rightPanel?.classList.add('panel-open');
+    rightPanel?.classList.remove('sidenav-collapsed');
+    panelBody.classList.remove('d-none');
+
+    // "Panel shortcuts" mode shows exactly one section: make it this one.
+    if (AppSettings.get('ctxBarPanelMode') === 'panelShortcuts') {
+      PropertyRenderer.setActiveSection(element, 'AI');
+      this.renderPropertiesPanel(panelBody, element);
+      return;
+    }
+
+    if (panelBody._ctRenderedElement !== element) this.renderPropertiesPanel(panelBody, element);
+
+    const section = panelBody.querySelector<HTMLElement>('[data-ct-section="ct-section-ai"]');
+    section?.classList.add('open');
+    section?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }
+
   static getCtxOptions(): any[] {
     return [
       {
@@ -303,6 +369,11 @@ export class ImageTool extends BaseTool {
           };
           input.click();
         },
+      },
+      {
+        icon: 'auto_awesome',
+        label: 'AI: expand / improve photo',
+        command: (element: HTMLElement) => ImageTool._openAiSection(element),
       },
       // "Auto-fit" for images means cycling the Fit mode (matches the
       // Transform section's own `objectFit` select) rather than a boolean
@@ -390,6 +461,27 @@ export class ImageTool extends BaseTool {
         icon: 'photo_camera',
         fields: [
           { type: 'image-upload', key: 'src', label: 'Switch photo', i18nKey: 'imageTool.switchPhoto' },
+        ],
+      },
+      {
+        // "IA: Expandir e Melhorar" -- sends the photo to the user's own
+        // Gemini / OpenAI / Freepik key to expand it into another proportion
+        // or restore its quality; results are kept in the AI library
+        // (ImageAiPanel.ts / utils/ai/). The album's photos are image
+        // elements too, so this tab is there for them as well.
+        section: 'AI',
+        // The 'imageTool' namespace's own file is never imported anywhere, so the
+        // label lives with the rest of the AI strings.
+        i18nKey: 'aiTool.sectionTitle',
+        icon: 'auto_awesome',
+        defaultOpen: false,
+        fields: [
+          {
+            type: 'custom',
+            key: 'aiTools',
+            label: '',
+            render: (element: HTMLElement) => renderImageAiPanel(ImageTool._aiHost(element)),
+          },
         ],
       },
       {
