@@ -26,6 +26,14 @@ export interface GridSlotCoord {
   col: number;
 }
 
+export interface CricutSlotPlacement {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  rotated: boolean;
+}
+
 export class Craftools_LayoutGrid {
   public editor:    HTMLElement;
   public startPage: HTMLElement;
@@ -47,9 +55,11 @@ export class Craftools_LayoutGrid {
       this.cricutOptions = cricutOptions;
   }
 
-  /** Computes grid margins, cols/rows, and valid (row, col) slots, skipping
-   *  any corner cells that collide with Cricut's 4 corner L-bracket exclusion
-   *  zones when `cricutOptions.enabled` is true. */
+  /** Computes grid margins, cols/rows, and valid slots. When `cricutOptions.enabled`
+   *  is true, uses a row-aware DP solver that centers each row inside either the
+   *  notched width (`[cornerExcl .. docW - cornerExcl]`) or the full middle width
+   *  (`[mL .. docW - mR]`), tests jumping past the top corner, and (for non-strip
+   *  slots) evaluates rotated/mixed-row orientations to maximize slots per page. */
   static computeGridSlots(
     docW: number,
     docH: number,
@@ -61,6 +71,7 @@ export class Craftools_LayoutGrid {
     availableW: number; availableH: number;
     cols: number; rows: number;
     validCoords: GridSlotCoord[];
+    cricutPlacements?: CricutSlotPlacement[];
     cricutCornerExcl: number;
   } {
     const margins = template.pageMargin.split(" ").map(v => parseFloat(v));
@@ -88,26 +99,135 @@ export class Craftools_LayoutGrid {
     const cols = slotW > 0 ? (Math.floor((availableW + gap) / slotW) || 1) : 1;
     const rows = slotH > 0 ? (Math.floor((availableH + gap) / slotH) || 1) : 1;
 
+    if (cricutOptions?.enabled && template.type !== 'promo_kit' && cellW > 0 && cellH > 0) {
+      const isStrip = !!(template.cellLines || template.cellColumns);
+      const cricutPlacements = Craftools_LayoutGrid._solveCricutPlacements(
+        docW, docH, mT, mR, mB, mL, cricutCornerExcl, cellW, cellH, gap, !isStrip,
+      );
+      const validCoords = cricutPlacements.map((_, idx) => ({ row: 0, col: idx }));
+      return { mT, mR, mB, mL, availableW, availableH, cols, rows, validCoords, cricutPlacements, cricutCornerExcl };
+    }
+
     const validCoords: GridSlotCoord[] = [];
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
-        if (cricutOptions?.enabled && cellW > 0 && cellH > 0) {
-          const x = mL + c * slotW;
-          const y = mT + r * slotH;
-          if (CropMarks.rectIntersectsCricutCorner(x, y, cellW, cellH, docW, docH, cricutCornerExcl)) {
-            continue;
-          }
-        }
         validCoords.push({ row: r, col: c });
       }
     }
 
-    // Fallback if every cell collided on a tiny custom sheet
-    if (validCoords.length === 0) {
-      validCoords.push({ row: 0, col: 0 });
+    return { mT, mR, mB, mL, availableW, availableH, cols, rows, validCoords, cricutCornerExcl };
+  }
+
+  private static _solveCricutPlacements(
+    docW: number,
+    docH: number,
+    mT: number,
+    mR: number,
+    mB: number,
+    mL: number,
+    cornerExcl: number,
+    w: number,
+    h: number,
+    gap: number,
+    allowRotate: boolean,
+  ): CricutSlotPlacement[] {
+    const eps = 1e-4;
+    const maxY = docH - mB + eps;
+
+    const runDp = (rotMode: 0 | 1 | 2): CricutSlotPlacement[] => {
+      const memo = new Map<string, CricutSlotPlacement[]>();
+      const dp = (y: number): CricutSlotPlacement[] => {
+        const key = `${Math.round(y * 1000)}:${rotMode}`;
+        const cached = memo.get(key);
+        if (cached) return cached;
+
+        let best: CricutSlotPlacement[] = [];
+        const tryOrient = (rw: number, rh: number, rotated: boolean): void => {
+          if (y + rh > maxY) return;
+          const inNotch = (y < cornerExcl - eps) || (y + rh > docH - cornerExcl + eps);
+          const rowMinX = inNotch ? Math.max(mL, cornerExcl) : mL;
+          const rowMaxX = inNotch ? Math.min(docW - mR, docW - cornerExcl) : (docW - mR);
+          const availW = rowMaxX - rowMinX;
+          const n = availW + gap >= rw ? Math.floor((availW + gap) / (rw + gap)) : 0;
+          if (n <= 0) return;
+
+          const usedW = n * rw + (n - 1) * gap;
+          const x0 = rowMinX + (availW - usedW) / 2;
+          const row: CricutSlotPlacement[] = [];
+          for (let c = 0; c < n; c++) {
+            row.push({
+              x: x0 + c * (rw + gap) - mL,
+              y: y - mT,
+              width: rw,
+              height: rh,
+              rotated,
+            });
+          }
+          const rest = dp(y + rh + gap);
+          if (row.length + rest.length > best.length) {
+            best = row.concat(rest);
+          }
+        };
+
+        if (rotMode === 0) {
+          tryOrient(w, h, false);
+        } else if (rotMode === 1) {
+          tryOrient(h, w, true);
+        } else {
+          tryOrient(w, h, false);
+          if (Math.abs(w - h) > eps) tryOrient(h, w, true);
+        }
+
+        // Also try jumping past the top corner L-brackets to unlock full width
+        if (y < cornerExcl - eps) {
+          const skipTop = dp(cornerExcl);
+          if (skipTop.length > best.length) {
+            best = skipTop;
+          }
+        }
+
+        memo.set(key, best);
+        return best;
+      };
+      return dp(mT);
+    };
+
+    // Prefer uniform upright > uniform rotated > mixed-row on ties
+    let best = runDp(0);
+    if (allowRotate && Math.abs(w - h) > eps) {
+      const uniformRot = runDp(1);
+      if (uniformRot.length > best.length) best = uniformRot;
+      const mixed = runDp(2);
+      if (mixed.length > best.length) best = mixed;
     }
 
-    return { mT, mR, mB, mL, availableW, availableH, cols, rows, validCoords, cricutCornerExcl };
+    if (best.length === 0) {
+      // Fallback: place 1 centered slot inside safe area
+      const rw = Math.min(w, Math.max(1, docW - mL - mR));
+      const rh = Math.min(h, Math.max(1, docH - mT - mB));
+      best = [{
+        x: Math.max(0, (docW - mL - mR - rw) / 2),
+        y: Math.max(0, (docH - mT - mB - rh) / 2),
+        width: rw,
+        height: rh,
+        rotated: false,
+      }];
+    }
+    return best;
+  }
+
+  private static _rotatedSlotTemplate(template: GridTemplate): GridTemplate {
+    const parts = String(template.cellPadding || '0').split(' ');
+    const pT = parts[0] ?? '0';
+    const pR = parts[1] ?? pT;
+    const pB = parts[2] ?? pT;
+    const pL = parts[3] ?? pR;
+    return {
+      ...template,
+      cellWidth: template.cellHeight,
+      cellHeight: template.cellWidth,
+      cellPadding: `${pL} ${pT} ${pR} ${pB}`,
+    };
   }
 
   get isPhotostrip(): boolean {
@@ -150,6 +270,7 @@ export class Craftools_LayoutGrid {
           availableW, availableH,
           cols,
           validCoords,
+          cricutPlacements,
           cricutCornerExcl,
       } = Craftools_LayoutGrid.computeGridSlots(docW, docH, unit, this.template, this.cricutOptions);
 
@@ -159,7 +280,7 @@ export class Craftools_LayoutGrid {
 
       const isPromo = this.template.type === 'promo_kit';
       let perPage = 0;
-      let stripesPerPage = validCoords.length;
+      let stripesPerPage = cricutPlacements ? cricutPlacements.length : validCoords.length;
 
       if (isPromo) {
           perPage = (this.template.cellSlots || []).reduce((sum, slot) => sum + slot.cellCount * this._itemsPerUnit(slot), 0);
@@ -203,6 +324,48 @@ export class Craftools_LayoutGrid {
               `;
               currentPage.appendChild(grid);
               this._renderPromoKit(grid, items, i, perPage, unit, availableW, availableH, renderCellContentCallback, { docW, docH, mL, mT, cricutCornerExcl });
+          } else if (cricutPlacements) {
+              grid.style.cssText = `
+                  position: absolute;
+                  top: ${mT}${unit};
+                  right: ${mR}${unit};
+                  bottom: ${mB}${unit};
+                  left: ${mL}${unit};
+                  box-sizing: border-box;
+              `;
+              currentPage.appendChild(grid);
+
+              if (this.isPhotostrip) {
+                  this._renderPhotostripes(grid, items, i, perPage, stripesPerPage, unit, photostripGroup, renderCellContentCallback, cricutPlacements);
+              } else {
+                  this._renderNormalCells(grid, items, i, perPage, unit, renderCellContentCallback, cricutPlacements);
+
+                  let lastRelated: HTMLElement | null = null;
+                  new Sortable(grid, {
+                      animation: 150,
+                      handle: '.album-drag-handle',
+                      ghostClass: 'sortable-ghost',
+                      onStart: (evt: any) => {
+                          const h = evt.item.querySelector('.album-drag-handle');
+                          if (h) h.style.cursor = 'grabbing';
+                      },
+                      onMove: (evt: any) => {
+                          lastRelated = evt.related;
+                          return true;
+                      },
+                      onEnd: (evt: any) => {
+                          const h = evt.item.querySelector('.album-drag-handle');
+                          if (h) h.style.cursor = 'grab';
+                          const itemEl = evt.item;
+                          const displaced = lastRelated;
+                          const refNode = grid.children[evt.oldIndex] || null;
+                          grid.insertBefore(itemEl, refNode);
+                          if (displaced && displaced !== itemEl && displaced.parentNode === grid) {
+                              this._swapCellContent(itemEl, displaced, unit);
+                          }
+                      }
+                  });
+              }
           } else {
               grid.style.cssText = `
                   position: absolute;
@@ -220,9 +383,9 @@ export class Craftools_LayoutGrid {
               currentPage.appendChild(grid);
 
               if (this.isPhotostrip) {
-                  this._renderPhotostripes(grid, items, i, perPage, stripesPerPage, unit, photostripGroup, renderCellContentCallback, validCoords);
+                  this._renderPhotostripes(grid, items, i, perPage, stripesPerPage, unit, photostripGroup, renderCellContentCallback);
               } else {
-                  this._renderNormalCells(grid, items, i, perPage, unit, renderCellContentCallback, validCoords);
+                  this._renderNormalCells(grid, items, i, perPage, unit, renderCellContentCallback);
 
                   new Sortable(grid, {
                       animation: 200,
@@ -242,22 +405,30 @@ export class Craftools_LayoutGrid {
       }
   }
 
-  _renderNormalCells(grid: HTMLElement, items: any[], startIdx: number, perPage: number, unit: string, renderCellContentCallback?: Function, validCoords?: GridSlotCoord[]) {
+  _renderNormalCells(grid: HTMLElement, items: any[], startIdx: number, perPage: number, unit: string, renderCellContentCallback?: Function, placements?: CricutSlotPlacement[]) {
       const cellW = this.template.cellWidth || 0;
       const cellH = this.template.cellHeight || 0;
+      let rotatedTemplate: GridTemplate | null = null;
 
       items.slice(startIdx, startIdx + perPage).forEach((itemData, indexOffset) => {
-          const cellWrap = this._buildStripeContainer(cellW, cellH, unit, grid, startIdx + indexOffset);
-          const coord = validCoords?.[indexOffset];
-          if (coord) {
-              cellWrap.style.gridColumn = String(coord.col + 1);
-              cellWrap.style.gridRow = String(coord.row + 1);
+          const p = placements?.[indexOffset];
+          const activeTemplate = p?.rotated
+            ? (rotatedTemplate ??= Craftools_LayoutGrid._rotatedSlotTemplate(this.template))
+            : this.template;
+          const rw = p ? p.width : cellW;
+          const rh = p ? p.height : cellH;
+
+          const cellWrap = this._buildStripeContainer(rw, rh, unit, grid, startIdx + indexOffset, p?.rotated ? activeTemplate : null);
+          if (p) {
+              cellWrap.style.position = 'absolute';
+              cellWrap.style.left = `${p.x}${unit}`;
+              cellWrap.style.top = `${p.y}${unit}`;
           }
           grid.appendChild(cellWrap);
 
           if (renderCellContentCallback) {
               const contentLayer = cellWrap.querySelector('.cell-content-layer');
-              renderCellContentCallback(contentLayer, itemData, startIdx + indexOffset, this.template);
+              renderCellContentCallback(contentLayer, itemData, startIdx + indexOffset, activeTemplate);
           }
       });
   }
@@ -413,7 +584,7 @@ export class Craftools_LayoutGrid {
       });
   }
 
-  _renderPhotostripes(grid: HTMLElement, items: any[], startIdx: number, perPage: number, stripesPerPage: number, unit: string, photostripGroup: string, renderCellContentCallback?: Function, validCoords?: GridSlotCoord[]) {
+  _renderPhotostripes(grid: HTMLElement, items: any[], startIdx: number, perPage: number, stripesPerPage: number, unit: string, photostripGroup: string, renderCellContentCallback?: Function, placements?: CricutSlotPlacement[]) {
       const cellW = this.template.cellWidth || 0;
       const cellH = this.template.cellHeight || 0;
       const stripItems = items.slice(startIdx, startIdx + perPage);
@@ -422,11 +593,12 @@ export class Craftools_LayoutGrid {
           const stripeItems = stripItems.slice(s * this.itemsPerStripe, (s + 1) * this.itemsPerStripe);
           if (stripeItems.length === 0) break;
 
-          const stripeEl = this._buildStripeContainer(cellW, cellH, unit, grid, startIdx + s * this.itemsPerStripe);
-          const coord = validCoords?.[s];
-          if (coord) {
-              stripeEl.style.gridColumn = String(coord.col + 1);
-              stripeEl.style.gridRow = String(coord.row + 1);
+          const p = placements?.[s];
+          const stripeEl = this._buildStripeContainer(p ? p.width : cellW, p ? p.height : cellH, unit, grid, startIdx + s * this.itemsPerStripe);
+          if (p) {
+              stripeEl.style.position = 'absolute';
+              stripeEl.style.left = `${p.x}${unit}`;
+              stripeEl.style.top = `${p.y}${unit}`;
           }
           grid.appendChild(stripeEl);
 
