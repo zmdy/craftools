@@ -639,6 +639,10 @@ export class AlbumTool {
                         <span class="material-symbols-outlined">dynamic_feed</span> ${existingGrid ? I18n.t('albumTool.generateAgain') : I18n.t('albumTool.generateAlbum')}
                     </button>
                     ${existingGrid ? `
+                    <button class="craftools-topbtn" id="album-export-cricut-svg-btn"
+                        style="width: 100%; justify-content: center; gap: 6px; margin-bottom: 4px;">
+                        <span class="material-symbols-outlined" style="font-size: 16px;">content_cut</span> ${I18n.t('albumTool.exportCricutCutSvg')}
+                    </button>
                     <button class="craftools-danger-btn" id="album-clear-btn"
                         style="width: 100%; justify-content: center; gap: 6px;">
                         <span class="material-symbols-outlined" style="font-size: 16px;">delete</span> ${I18n.t('albumTool.clearAlbum')}
@@ -899,6 +903,15 @@ export class AlbumTool {
       if (snapAlignSelect) {
         snapAlignSelect.addEventListener('change', (e) => {
           win.craftoolsAutoSnapAlign = (e.target as HTMLSelectElement).value;
+        });
+      }
+
+      // ── Bind: Export Cricut Cut SVG ────────────────────────────────
+      const albumExportSvgBtn = panelBody.querySelector<HTMLButtonElement>('#album-export-cricut-svg-btn');
+      if (albumExportSvgBtn) {
+        albumExportSvgBtn.addEventListener('click', async () => {
+          const { CricutCutSvgExport } = await import('../../utils/CricutCutSvgExport.js');
+          CricutCutSvgExport.exportAndDownload(editor, AlbumTool._findAlbumPages(editor, pageEl));
         });
       }
 

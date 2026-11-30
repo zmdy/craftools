@@ -57,6 +57,7 @@ I18n.addTranslations('albumTool', {
         generateAgain: "Gerar Novamente",
         generateAlbum: "Gerar Álbum",
         clearAlbum: "Apagar Álbum",
+        exportCricutCutSvg: "Exportar SVG de Corte (Cricut)",
 
         cropMarksTab: "Marcas de Corte",
         cropMarksEnable: "Ativar marcas de corte",
@@ -119,6 +120,7 @@ I18n.addTranslations('albumTool', {
         generateAgain: "Generate Again",
         generateAlbum: "Generate Album",
         clearAlbum: "Clear Album",
+        exportCricutCutSvg: "Export Cricut Cut SVG",
 
         cropMarksTab: "Crop Marks",
         cropMarksEnable: "Enable crop marks",
@@ -181,6 +183,7 @@ I18n.addTranslations('albumTool', {
         generateAgain: "Generar de Nuevo",
         generateAlbum: "Generar Álbum",
         clearAlbum: "Borrar Álbum",
+        exportCricutCutSvg: "Exportar SVG de Corte (Cricut)",
 
         cropMarksTab: "Marcas de Corte",
         cropMarksEnable: "Activar marcas de corte",

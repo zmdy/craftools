@@ -68,7 +68,27 @@ export class ExportTool extends BaseTool {
           </button>
         </div>
 
-        <!-- 3. Imagem (PNG / JPG / WebP) -->
+        <!-- 3. SVG de Corte Cricut (Sem Sensor) -->
+        <div class="export-card" data-mode="cricut-cut-svg" style="
+          background:var(--bg-input, #1e1e2e); border:1px solid var(--border, #374151); border-radius:10px; padding:12px;
+          display:flex; flex-direction:column; gap:8px; cursor:pointer; transition:all 0.15s ease;
+        ">
+          <div style="display:flex; align-items:center; gap:8px;">
+            <span class="material-symbols-outlined" style="font-size:22px; color:#14b8a6;">content_cut</span>
+            <div style="flex:1;">
+              <div style="font-size:12px; font-weight:700; color:var(--text-primary);">${t('cricutCutTitle')}</div>
+              <div style="font-size:10px; color:var(--text-muted);">${t('cricutCutDesc')}</div>
+            </div>
+          </div>
+          <button type="button" class="craftools-pill export-action-btn" data-action="cricut-cut-svg" style="
+            width:100%; justify-content:center; gap:6px; padding:6px 12px; background:rgba(20,184,166,0.15); color:#2dd4bf; border-color:rgba(20,184,166,0.3); font-weight:600;
+          ">
+            <span class="material-symbols-outlined" style="font-size:14px;">content_cut</span>
+            ${t('btnExport')}
+          </button>
+        </div>
+
+        <!-- 4. Imagem (PNG / JPG / WebP) -->
         <div class="export-card" data-mode="image" style="
           background:var(--bg-input, #1e1e2e); border:1px solid var(--border, #374151); border-radius:10px; padding:12px;
           display:flex; flex-direction:column; gap:8px; cursor:pointer; transition:all 0.15s ease;
@@ -161,6 +181,11 @@ export class ExportTool extends BaseTool {
 
             const { PdfVectorExport } = await import('../../utils/PdfVectorExport.js');
             await PdfVectorExport.exportAndDownload(editor, { cmykOutputIntent });
+            break;
+          }
+          case 'cricut-cut-svg': {
+            const { CricutCutSvgExport } = await import('../../utils/CricutCutSvgExport.js');
+            CricutCutSvgExport.exportAndDownload(editor);
             break;
           }
           case 'image': {
