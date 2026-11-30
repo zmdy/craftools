@@ -55,10 +55,12 @@ export interface CropMarksConfig {
 export interface MarkSegment { x1: number; y1: number; x2: number; y2: number; }
 export interface MarkCircle  { cx: number; cy: number; r: number; }
 export interface MarkRect    { x: number; y: number; width: number; height: number; }
+export interface MarkPolygon { points: Array<{ x: number; y: number }>; }
 export interface MarkGeometry {
-  lines:   MarkSegment[];
-  circles: MarkCircle[];
-  rects?:  MarkRect[];
+  lines:     MarkSegment[];
+  circles:   MarkCircle[];
+  rects?:    MarkRect[];
+  polygons?: MarkPolygon[];
 }
 export interface GridRect { left: number; top: number; width: number; height: number; }
 
@@ -259,17 +261,21 @@ export class CropMarks {
     return { lines, circles };
   }
 
-  /** Builds the 4 Cricut Design Space corner L-bracket registration marks
-   *  (8 solid filled rectangles, 2 per corner) in px (~96dpi) relative to the
-   *  physical sheet's trim box (0,0 = top-left of paper). */
+  /** Builds the 4 Cricut Design Space corner registration marks in px (~96dpi)
+   *  relative to the physical sheet's trim box (0,0 = top-left of paper).
+   *  Matches `upLeftArrow`, `upRight`, `downLeft`, `downRight` from Cricut's
+   *  actual print output (`M 8.504 0 L 72 0 L 72 4.252 L 8.504 4.252 Z M 0 8.504 L 4.252 8.504 L 4.252 72 L 0 72 Z M 2.126 0 L 4.252 4.252 L 0 4.252 Z`). */
   static buildCricutGeometry(trimW: number, trimH: number): MarkGeometry {
-    const edge = CropMarks.ptToPx(CropMarks.CRICUT_EDGE_PT);
-    const t    = CropMarks.ptToPx(CropMarks.CRICUT_THICKNESS_PT);
-    const arm  = CropMarks.ptToPx(CropMarks.CRICUT_ARM_PT);
+    const edge   = CropMarks.ptToPx(CropMarks.CRICUT_EDGE_PT);
+    const t      = CropMarks.ptToPx(CropMarks.CRICUT_THICKNESS_PT);
+    const tArrow = CropMarks.ptToPx(4.252);
+    const gap    = CropMarks.ptToPx(8.504);
+    const halfT  = CropMarks.ptToPx(2.126);
+    const arm    = CropMarks.ptToPx(CropMarks.CRICUT_ARM_PT);
 
     // Guard against tiny sheets smaller than the mark span
     if (trimW < edge * 2 + t * 2 || trimH < edge * 2 + t * 2) {
-      return { lines: [], circles: [], rects: [] };
+      return { lines: [], circles: [], rects: [], polygons: [] };
     }
 
     const left   = edge;
@@ -278,9 +284,9 @@ export class CropMarks {
     const bottom = trimH - edge;
 
     const rects: MarkRect[] = [
-      // Top-Left L
-      { x: left, y: top, width: arm, height: t },
-      { x: left, y: top + t, width: t, height: arm - t },
+      // Top-Left L (`upLeftArrow` — bars start at 8.504 pt leaving room for the corner triangle)
+      { x: left + gap, y: top, width: arm - gap, height: tArrow },
+      { x: left, y: top + gap, width: tArrow, height: arm - gap },
       // Top-Right L
       { x: right - arm, y: top, width: arm, height: t },
       { x: right - t,   y: top + t, width: t, height: arm - t },
@@ -292,7 +298,18 @@ export class CropMarks {
       { x: right - t,   y: bottom - arm, width: t, height: arm - t },
     ];
 
-    return { lines: [], circles: [], rects };
+    const polygons: MarkPolygon[] = [
+      // Top-Left corner orientation triangle (`M 2.126 0 L 4.252 4.252 L 0 4.252 Z`)
+      {
+        points: [
+          { x: left + halfT,  y: top },
+          { x: left + tArrow, y: top + tArrow },
+          { x: left,          y: top + tArrow },
+        ],
+      },
+    ];
+
+    return { lines: [], circles: [], rects, polygons };
   }
 
   /** Builds the SVG path `d` for Cricut's exact notched safe-zone outline
@@ -351,6 +368,15 @@ export class CropMarks {
     return rects.map(r =>
       `<rect x="${r.x + offsetX}" y="${r.y + offsetY}" width="${r.width}" height="${r.height}" fill="${color}"/>`
     ).join('');
+  }
+
+  /** Helper to serialize `geo.polygons` as SVG `<polygon>` elements. */
+  private static _polygonsToSvgString(polygons: MarkPolygon[] | undefined, offsetX: number, offsetY: number, color: string): string {
+    if (!polygons?.length) return '';
+    return polygons.map(p => {
+      const pts = p.points.map(pt => `${pt.x + offsetX},${pt.y + offsetY}`).join(' ');
+      return `<polygon points="${pts}" fill="${color}"/>`;
+    }).join('');
   }
 
   // ── Album grid geometry (AlbumWizard.ts's grid-aligned marks) ────────────
@@ -435,7 +461,7 @@ export class CropMarks {
       originX = res.originX;
       originY = res.originY;
     }
-    if (!geo.lines.length && !geo.circles.length && !geo.rects?.length) return;
+    if (!geo.lines.length && !geo.circles.length && !geo.rects?.length && !geo.polygons?.length) return;
 
     const lines = geo.lines.map(l =>
       `<line x1="${l.x1 + originX}" y1="${l.y1 + originY}" x2="${l.x2 + originX}" y2="${l.y2 + originY}" stroke="${color}" stroke-width="1"/>`
@@ -444,8 +470,9 @@ export class CropMarks {
       `<circle cx="${c.cx + originX}" cy="${c.cy + originY}" r="${c.r}" fill="none" stroke="${color}" stroke-width="1"/>`
     ).join('');
     const rects = CropMarks._rectsToSvgString(geo.rects, originX, originY, color);
+    const polygons = CropMarks._polygonsToSvgString(geo.polygons, originX, originY, color);
 
-    const overlay = `<svg class="ct-grid-crop-marks-overlay" width="${trimWpx}" height="${trimHpx}" viewBox="0 0 ${trimWpx} ${trimHpx}" style="position:absolute; left:0; top:0; pointer-events:none;">${lines}${circles}${rects}</svg>`;
+    const overlay = `<svg class="ct-grid-crop-marks-overlay" width="${trimWpx}" height="${trimHpx}" viewBox="0 0 ${trimWpx} ${trimHpx}" style="position:absolute; left:0; top:0; pointer-events:none;">${lines}${circles}${rects}${polygons}</svg>`;
     pageClone.insertAdjacentHTML('beforeend', overlay);
   }
 
@@ -484,7 +511,7 @@ export class CropMarks {
       gx = res.originX;
       gy = res.originY;
     }
-    if (!geo.lines.length && !geo.circles.length && !geo.rects?.length) return;
+    if (!geo.lines.length && !geo.circles.length && !geo.rects?.length && !geo.polygons?.length) return;
 
     const NS = 'http://www.w3.org/2000/svg';
     const g = document.createElementNS(NS, 'g');
@@ -519,6 +546,12 @@ export class CropMarks {
       rectEl.setAttribute('height', String(r.height));
       rectEl.setAttribute('fill', color);
       g.appendChild(rectEl);
+    }
+    for (const p of geo.polygons ?? []) {
+      const polyEl = document.createElementNS(NS, 'polygon');
+      polyEl.setAttribute('points', p.points.map(pt => `${pt.x},${pt.y}`).join(' '));
+      polyEl.setAttribute('fill', color);
+      g.appendChild(polyEl);
     }
 
     svg.appendChild(g);
@@ -571,7 +604,7 @@ export class CropMarks {
       originY = res.originY;
     }
 
-    if (!geo.lines.length && !geo.circles.length && !geo.rects?.length) {
+    if (!geo.lines.length && !geo.circles.length && !geo.rects?.length && !geo.polygons?.length) {
       existing?.remove();
       return;
     }
@@ -582,8 +615,10 @@ export class CropMarks {
     const circles = geo.circles.map(c =>
       `<circle cx="${c.cx + originX}" cy="${c.cy + originY}" r="${c.r}" fill="none" stroke="${color}" stroke-width="1.5"/>`
     ).join('');
-    const rects = CropMarks._rectsToSvgString(geo.rects, originX, originY, config.style === 'cricut' ? '#000000' : color);
-    const svg = `<svg class="ct-grid-crop-marks-live-svg" width="${trimWpx}" height="${trimHpx}" viewBox="0 0 ${trimWpx} ${trimHpx}" style="position:absolute; inset:0; pointer-events:none;">${safeZoneHtml}${lines}${circles}${rects}</svg>`;
+    const markColor = config.style === 'cricut' ? '#000000' : color;
+    const rects = CropMarks._rectsToSvgString(geo.rects, originX, originY, markColor);
+    const polygons = CropMarks._polygonsToSvgString(geo.polygons, originX, originY, markColor);
+    const svg = `<svg class="ct-grid-crop-marks-live-svg" width="${trimWpx}" height="${trimHpx}" viewBox="0 0 ${trimWpx} ${trimHpx}" style="position:absolute; inset:0; pointer-events:none;">${safeZoneHtml}${lines}${circles}${rects}${polygons}</svg>`;
 
     let overlay = existing;
     if (!overlay) {
@@ -612,7 +647,7 @@ export class CropMarks {
   ): void {
     if (!config.enabled) return;
     const geo = CropMarks.buildGeometry(trimW, trimH, config);
-    if (!geo.lines.length && !geo.circles.length && !geo.rects?.length) return;
+    if (!geo.lines.length && !geo.circles.length && !geo.rects?.length && !geo.polygons?.length) return;
 
     const NS = 'http://www.w3.org/2000/svg';
     const g = document.createElementNS(NS, 'g');
@@ -647,6 +682,12 @@ export class CropMarks {
       rectEl.setAttribute('height', String(r.height));
       rectEl.setAttribute('fill', color);
       g.appendChild(rectEl);
+    }
+    for (const p of geo.polygons ?? []) {
+      const polyEl = document.createElementNS(NS, 'polygon');
+      polyEl.setAttribute('points', p.points.map(pt => `${pt.x},${pt.y}`).join(' '));
+      polyEl.setAttribute('fill', color);
+      g.appendChild(polyEl);
     }
 
     svg.appendChild(g);
@@ -700,7 +741,7 @@ export class CropMarks {
   static buildHtmlOverlaySvg(trimW: number, trimH: number, marginPx: number, config: CropMarksConfig, color = '#000000'): string {
     if (!config.enabled) return '';
     const geo = CropMarks.buildGeometry(trimW, trimH, config);
-    if (!geo.lines.length && !geo.circles.length && !geo.rects?.length) return '';
+    if (!geo.lines.length && !geo.circles.length && !geo.rects?.length && !geo.polygons?.length) return '';
 
     const totalW = trimW + marginPx * 2;
     const totalH = trimH + marginPx * 2;
@@ -711,8 +752,9 @@ export class CropMarks {
       `<circle cx="${c.cx + marginPx}" cy="${c.cy + marginPx}" r="${c.r}" fill="none" stroke="${color}" stroke-width="1"/>`
     ).join('');
     const rects = CropMarks._rectsToSvgString(geo.rects, marginPx, marginPx, color);
+    const polygons = CropMarks._polygonsToSvgString(geo.polygons, marginPx, marginPx, color);
 
-    return `<svg class="ct-crop-marks-overlay" width="${totalW}" height="${totalH}" viewBox="0 0 ${totalW} ${totalH}" style="position:absolute; left:0; top:0; pointer-events:none;">${lines}${circles}${rects}</svg>`;
+    return `<svg class="ct-crop-marks-overlay" width="${totalW}" height="${totalH}" viewBox="0 0 ${totalW} ${totalH}" style="position:absolute; left:0; top:0; pointer-events:none;">${lines}${circles}${rects}${polygons}</svg>`;
   }
 
   /**
@@ -792,6 +834,9 @@ export class CropMarks {
       }
       if (geo.rects?.length) {
         parts.push(CropMarks._rectsToSvgString(geo.rects, 0, 0, '#000000'));
+      }
+      if (geo.polygons?.length) {
+        parts.push(CropMarks._polygonsToSvgString(geo.polygons, 0, 0, '#000000'));
       }
       if (!parts.length) return '';
       return `<svg class="ct-crop-marks-live-svg" width="${trimW}" height="${trimH}" viewBox="0 0 ${trimW} ${trimH}" style="position:absolute; inset:0; pointer-events:none;">${parts.join('')}</svg>`;
@@ -928,6 +973,19 @@ export class CropMarks {
           width: r.width * scale,
           height: r.height * scale,
           color: rgbColor,
+        });
+      }
+    }
+    if (page.drawSvgPath && geo.polygons?.length) {
+      for (const p of geo.polygons) {
+        if (!p.points.length) continue;
+        const d = p.points.map((pt, idx) => `${idx === 0 ? 'M' : 'L'} ${pt.x} ${pt.y}`).join(' ') + ' Z';
+        page.drawSvgPath(d, {
+          x: trimLeft,
+          y: trimTop,
+          scale,
+          color: rgbColor,
+          borderWidth: 0,
         });
       }
     }
