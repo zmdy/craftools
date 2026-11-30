@@ -43,7 +43,7 @@
  * convert from at export time for those.
  */
 
-export type CropMarksStyle = 'standard' | 'cross' | 'circle';
+export type CropMarksStyle = 'standard' | 'cross' | 'circle' | 'cricut';
 
 export interface CropMarksConfig {
   enabled: boolean;
@@ -54,9 +54,11 @@ export interface CropMarksConfig {
 
 export interface MarkSegment { x1: number; y1: number; x2: number; y2: number; }
 export interface MarkCircle  { cx: number; cy: number; r: number; }
+export interface MarkRect    { x: number; y: number; width: number; height: number; }
 export interface MarkGeometry {
   lines:   MarkSegment[];
   circles: MarkCircle[];
+  rects?:  MarkRect[];
 }
 export interface GridRect { left: number; top: number; width: number; height: number; }
 
@@ -68,6 +70,15 @@ export class CropMarks {
   /** Length (px, ~96dpi) of each mark tick/crosshair arm. */
   static readonly LEN = 18;
 
+  // ── Cricut Print Then Cut exact fiducial constants (in points, 72 pt = 1 in) ──
+  static readonly CRICUT_EDGE_PT = 36;           // 0.5 in (12.7 mm) from paper edge
+  static readonly CRICUT_THICKNESS_PT = 4.25197; // ~1.5 mm L-bracket stroke thickness
+  static readonly CRICUT_ARM_PT = 72;            // 1.0 in (25.4 mm) L-bracket outer arm length
+  static readonly CRICUT_INNER_SAFE_PT = 18;     // 0.25 in (6.35 mm) inner fiducial to safe zone
+  static readonly CRICUT_OUTER_SAFE_PT = 22.25197; // 18 + 4.25197
+  static readonly CRICUT_SIDE_MARGIN_PT = 58.25197; // 36 + 22.25197 (~20.55 mm)
+  static readonly CRICUT_CORNER_EXCLUSION_PT = 126; // 36 + 72 + 18 (44.45 mm)
+
   // ── Config read/write ────────────────────────────────────────────────────
 
   static readConfig(pageEl: HTMLElement): CropMarksConfig {
@@ -75,7 +86,7 @@ export class CropMarks {
     const style = ds.cropMarksStyle;
     return {
       enabled: ds.cropMarksEnabled === 'true',
-      style:   (style === 'cross' || style === 'circle') ? style : 'standard',
+      style:   (style === 'cross' || style === 'circle' || style === 'cricut') ? style : 'standard',
       count:   ds.cropMarksCount === '8' ? 8 : ds.cropMarksCount === '6' ? 6 : 4,
       bleedMm: parseFloat(ds.bleedMm ?? '0') || 0,
     };
@@ -110,7 +121,7 @@ export class CropMarks {
     const style = ds.albumCropMarksStyle;
     return {
       enabled: ds.albumCropMarksEnabled === 'true',
-      style:   (style === 'cross' || style === 'circle') ? style : 'standard',
+      style:   (style === 'cross' || style === 'circle' || style === 'cricut') ? style : 'standard',
       count:   ds.albumCropMarksCount === '8' ? 8 : ds.albumCropMarksCount === '6' ? 6 : 4,
       bleedMm: parseFloat(ds.albumBleedMm ?? '0') || 0,
     };
@@ -129,6 +140,30 @@ export class CropMarks {
 
   static mmToPx(mm: number): number {
     return (mm / 25.4) * 96;
+  }
+
+  static ptToPx(pt: number): number {
+    return (pt / 72) * 96;
+  }
+
+  static ptToUnit(pt: number, unit: string): number {
+    switch (unit.trim()) {
+      case 'mm': return (pt / 72) * 25.4;
+      case 'cm': return (pt / 72) * 2.54;
+      case 'in': return pt / 72;
+      case 'pt': return pt;
+      default:   return (pt / 72) * 96; // px
+    }
+  }
+
+  static mmToUnit(mm: number, unit: string): number {
+    switch (unit.trim()) {
+      case 'mm': return mm;
+      case 'cm': return mm / 10;
+      case 'in': return mm / 25.4;
+      case 'pt': return (mm / 25.4) * 72;
+      default:   return (mm / 25.4) * 96; // px
+    }
   }
 
   /** Converts a CSS length string (px/mm/cm/in/pt) to px at ~96dpi. Returns
@@ -151,8 +186,11 @@ export class CropMarks {
     return !!value && value.trim().endsWith('%');
   }
 
-  /** Total margin (px) added around the trim rect on every side. */
+  /** Total margin (px) added around the trim rect on every side.
+   *  Cricut registration marks are placed INSIDE the physical sheet (36 pt from edges),
+   *  so the exported page dimensions must stay equal to the sheet's exact trim size. */
   static computeMargin(config: CropMarksConfig, bleedPx: number): number {
+    if (config.style === 'cricut') return 0;
     return bleedPx + (config.enabled ? (CropMarks.GAP + CropMarks.LEN) : 0);
   }
 
@@ -162,6 +200,10 @@ export class CropMarks {
     const lines: MarkSegment[] = [];
     const circles: MarkCircle[] = [];
     if (!config.enabled) return { lines, circles };
+
+    if (config.style === 'cricut') {
+      return CropMarks.buildCricutGeometry(trimW, trimH);
+    }
 
     const gap = CropMarks.GAP;
     const len = CropMarks.LEN;
@@ -215,6 +257,100 @@ export class CropMarks {
     }
 
     return { lines, circles };
+  }
+
+  /** Builds the 4 Cricut Design Space corner L-bracket registration marks
+   *  (8 solid filled rectangles, 2 per corner) in px (~96dpi) relative to the
+   *  physical sheet's trim box (0,0 = top-left of paper). */
+  static buildCricutGeometry(trimW: number, trimH: number): MarkGeometry {
+    const edge = CropMarks.ptToPx(CropMarks.CRICUT_EDGE_PT);
+    const t    = CropMarks.ptToPx(CropMarks.CRICUT_THICKNESS_PT);
+    const arm  = CropMarks.ptToPx(CropMarks.CRICUT_ARM_PT);
+
+    // Guard against tiny sheets smaller than the mark span
+    if (trimW < edge * 2 + t * 2 || trimH < edge * 2 + t * 2) {
+      return { lines: [], circles: [], rects: [] };
+    }
+
+    const left   = edge;
+    const top    = edge;
+    const right  = trimW - edge;
+    const bottom = trimH - edge;
+
+    const rects: MarkRect[] = [
+      // Top-Left L
+      { x: left, y: top, width: arm, height: t },
+      { x: left, y: top + t, width: t, height: arm - t },
+      // Top-Right L
+      { x: right - arm, y: top, width: arm, height: t },
+      { x: right - t,   y: top + t, width: t, height: arm - t },
+      // Bottom-Left L
+      { x: left, y: bottom - t, width: arm, height: t },
+      { x: left, y: bottom - arm, width: t, height: arm - t },
+      // Bottom-Right L
+      { x: right - arm, y: bottom - t, width: arm, height: t },
+      { x: right - t,   y: bottom - arm, width: t, height: arm - t },
+    ];
+
+    return { lines: [], circles: [], rects };
+  }
+
+  /** Builds the SVG path `d` for Cricut's exact notched safe-zone outline
+   *  (sides inset by 58.25197 pt + bleed, 4 corners notched by 126 pt + bleed). */
+  static buildCricutSafeZonePath(trimW: number, trimH: number, bleedMm = 0): string {
+    const bleedPx = CropMarks.mmToPx(bleedMm);
+    const side = CropMarks.ptToPx(CropMarks.CRICUT_SIDE_MARGIN_PT) + bleedPx;
+    const corner = CropMarks.ptToPx(CropMarks.CRICUT_CORNER_EXCLUSION_PT) + bleedPx;
+
+    if (trimW <= corner * 2 || trimH <= corner * 2) {
+      return '';
+    }
+
+    return [
+      `M ${corner},${side}`,
+      `L ${trimW - corner},${side}`,
+      `L ${trimW - corner},${corner}`,
+      `L ${trimW - side},${corner}`,
+      `L ${trimW - side},${trimH - corner}`,
+      `L ${trimW - corner},${trimH - corner}`,
+      `L ${trimW - corner},${trimH - side}`,
+      `L ${corner},${trimH - side}`,
+      `L ${corner},${trimH - corner}`,
+      `L ${side},${trimH - corner}`,
+      `L ${side},${corner}`,
+      `L ${corner},${corner}`,
+      'Z',
+    ].join(' ');
+  }
+
+  /** Returns true if a rect `(x, y, w, h)` (in any unit) overlaps any of the
+   *  4 Cricut corner L-bracket exclusion squares of size `cornerExcl` from the
+   *  paper's 4 corners (`docW x docH`). */
+  static rectIntersectsCricutCorner(
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    docW: number,
+    docH: number,
+    cornerExcl: number,
+  ): boolean {
+    const eps = 1e-4;
+    const x2 = x + w;
+    const y2 = y + h;
+    const inLeft   = x  < cornerExcl - eps;
+    const inRight  = x2 > docW - cornerExcl + eps;
+    const inTop    = y  < cornerExcl - eps;
+    const inBottom = y2 > docH - cornerExcl + eps;
+    return (inLeft && inTop) || (inRight && inTop) || (inLeft && inBottom) || (inRight && inBottom);
+  }
+
+  /** Helper to serialize `geo.rects` as SVG `<rect>` elements. */
+  private static _rectsToSvgString(rects: MarkRect[] | undefined, offsetX: number, offsetY: number, color: string): string {
+    if (!rects?.length) return '';
+    return rects.map(r =>
+      `<rect x="${r.x + offsetX}" y="${r.y + offsetY}" width="${r.width}" height="${r.height}" fill="${color}"/>`
+    ).join('');
   }
 
   // ── Album grid geometry (AlbumWizard.ts's grid-aligned marks) ────────────
@@ -285,10 +421,21 @@ export class CropMarks {
     const trimWpx = CropMarks.cssLengthToPx(trimWCss);
     const trimHpx = CropMarks.cssLengthToPx(trimHCss);
     if (!trimWpx || !trimHpx) return;
-    const rect = CropMarks.computeGridRect(gridEl, trimWpx, trimHpx);
-    if (!rect) return;
-    const { geo, originX, originY } = CropMarks.buildGridMarksGeometry(rect, config);
-    if (!geo.lines.length && !geo.circles.length) return;
+
+    let geo: MarkGeometry;
+    let originX = 0;
+    let originY = 0;
+    if (config.style === 'cricut') {
+      geo = CropMarks.buildCricutGeometry(trimWpx, trimHpx);
+    } else {
+      const rect = CropMarks.computeGridRect(gridEl, trimWpx, trimHpx);
+      if (!rect) return;
+      const res = CropMarks.buildGridMarksGeometry(rect, config);
+      geo = res.geo;
+      originX = res.originX;
+      originY = res.originY;
+    }
+    if (!geo.lines.length && !geo.circles.length && !geo.rects?.length) return;
 
     const lines = geo.lines.map(l =>
       `<line x1="${l.x1 + originX}" y1="${l.y1 + originY}" x2="${l.x2 + originX}" y2="${l.y2 + originY}" stroke="${color}" stroke-width="1"/>`
@@ -296,8 +443,9 @@ export class CropMarks {
     const circles = geo.circles.map(c =>
       `<circle cx="${c.cx + originX}" cy="${c.cy + originY}" r="${c.r}" fill="none" stroke="${color}" stroke-width="1"/>`
     ).join('');
+    const rects = CropMarks._rectsToSvgString(geo.rects, originX, originY, color);
 
-    const overlay = `<svg class="ct-grid-crop-marks-overlay" width="${trimWpx}" height="${trimHpx}" viewBox="0 0 ${trimWpx} ${trimHpx}" style="position:absolute; left:0; top:0; pointer-events:none;">${lines}${circles}</svg>`;
+    const overlay = `<svg class="ct-grid-crop-marks-overlay" width="${trimWpx}" height="${trimHpx}" viewBox="0 0 ${trimWpx} ${trimHpx}" style="position:absolute; left:0; top:0; pointer-events:none;">${lines}${circles}${rects}</svg>`;
     pageClone.insertAdjacentHTML('beforeend', overlay);
   }
 
@@ -322,10 +470,21 @@ export class CropMarks {
     if (!config.enabled) return;
     const gridEl = pageEl.querySelector<HTMLElement>(':scope > .craftools-grid-container');
     if (!gridEl) return;
-    const rect = CropMarks.computeGridRect(gridEl, trimW, trimH);
-    if (!rect) return;
-    const { geo, originX: gx, originY: gy } = CropMarks.buildGridMarksGeometry(rect, config);
-    if (!geo.lines.length && !geo.circles.length) return;
+
+    let geo: MarkGeometry;
+    let gx = 0;
+    let gy = 0;
+    if (config.style === 'cricut') {
+      geo = CropMarks.buildCricutGeometry(trimW, trimH);
+    } else {
+      const rect = CropMarks.computeGridRect(gridEl, trimW, trimH);
+      if (!rect) return;
+      const res = CropMarks.buildGridMarksGeometry(rect, config);
+      geo = res.geo;
+      gx = res.originX;
+      gy = res.originY;
+    }
+    if (!geo.lines.length && !geo.circles.length && !geo.rects?.length) return;
 
     const NS = 'http://www.w3.org/2000/svg';
     const g = document.createElementNS(NS, 'g');
@@ -351,6 +510,15 @@ export class CropMarks {
       circle.setAttribute('stroke', color);
       circle.setAttribute('stroke-width', '1');
       g.appendChild(circle);
+    }
+    for (const r of geo.rects ?? []) {
+      const rectEl = document.createElementNS(NS, 'rect');
+      rectEl.setAttribute('x', String(r.x));
+      rectEl.setAttribute('y', String(r.y));
+      rectEl.setAttribute('width', String(r.width));
+      rectEl.setAttribute('height', String(r.height));
+      rectEl.setAttribute('fill', color);
+      g.appendChild(rectEl);
     }
 
     svg.appendChild(g);
@@ -380,26 +548,42 @@ export class CropMarks {
       return;
     }
 
-    const rect = CropMarks.computeGridRect(gridEl, trimWpx, trimHpx);
-    if (!rect) {
-      existing?.remove();
-      return;
-    }
-
-    const { geo, originX, originY } = CropMarks.buildGridMarksGeometry(rect, config);
-    if (!geo.lines.length && !geo.circles.length) {
-      existing?.remove();
-      return;
-    }
-
+    let geo: MarkGeometry;
+    let originX = 0;
+    let originY = 0;
+    let safeZoneHtml = '';
     const color = '#3b82f6';
+    if (config.style === 'cricut') {
+      geo = CropMarks.buildCricutGeometry(trimWpx, trimHpx);
+      const safePath = CropMarks.buildCricutSafeZonePath(trimWpx, trimHpx, config.bleedMm);
+      if (safePath) {
+        safeZoneHtml = `<path d="${safePath}" fill="none" stroke="${color}" stroke-width="1" stroke-dasharray="5 4" opacity="0.65"/>`;
+      }
+    } else {
+      const rect = CropMarks.computeGridRect(gridEl, trimWpx, trimHpx);
+      if (!rect) {
+        existing?.remove();
+        return;
+      }
+      const res = CropMarks.buildGridMarksGeometry(rect, config);
+      geo = res.geo;
+      originX = res.originX;
+      originY = res.originY;
+    }
+
+    if (!geo.lines.length && !geo.circles.length && !geo.rects?.length) {
+      existing?.remove();
+      return;
+    }
+
     const lines = geo.lines.map(l =>
       `<line x1="${l.x1 + originX}" y1="${l.y1 + originY}" x2="${l.x2 + originX}" y2="${l.y2 + originY}" stroke="${color}" stroke-width="1.5"/>`
     ).join('');
     const circles = geo.circles.map(c =>
       `<circle cx="${c.cx + originX}" cy="${c.cy + originY}" r="${c.r}" fill="none" stroke="${color}" stroke-width="1.5"/>`
     ).join('');
-    const svg = `<svg class="ct-grid-crop-marks-live-svg" width="${trimWpx}" height="${trimHpx}" viewBox="0 0 ${trimWpx} ${trimHpx}" style="position:absolute; inset:0; pointer-events:none;">${lines}${circles}</svg>`;
+    const rects = CropMarks._rectsToSvgString(geo.rects, originX, originY, config.style === 'cricut' ? '#000000' : color);
+    const svg = `<svg class="ct-grid-crop-marks-live-svg" width="${trimWpx}" height="${trimHpx}" viewBox="0 0 ${trimWpx} ${trimHpx}" style="position:absolute; inset:0; pointer-events:none;">${safeZoneHtml}${lines}${circles}${rects}</svg>`;
 
     let overlay = existing;
     if (!overlay) {
@@ -428,7 +612,7 @@ export class CropMarks {
   ): void {
     if (!config.enabled) return;
     const geo = CropMarks.buildGeometry(trimW, trimH, config);
-    if (!geo.lines.length && !geo.circles.length) return;
+    if (!geo.lines.length && !geo.circles.length && !geo.rects?.length) return;
 
     const NS = 'http://www.w3.org/2000/svg';
     const g = document.createElementNS(NS, 'g');
@@ -454,6 +638,15 @@ export class CropMarks {
       circle.setAttribute('stroke', color);
       circle.setAttribute('stroke-width', '1');
       g.appendChild(circle);
+    }
+    for (const r of geo.rects ?? []) {
+      const rectEl = document.createElementNS(NS, 'rect');
+      rectEl.setAttribute('x', String(r.x));
+      rectEl.setAttribute('y', String(r.y));
+      rectEl.setAttribute('width', String(r.width));
+      rectEl.setAttribute('height', String(r.height));
+      rectEl.setAttribute('fill', color);
+      g.appendChild(rectEl);
     }
 
     svg.appendChild(g);
@@ -507,7 +700,7 @@ export class CropMarks {
   static buildHtmlOverlaySvg(trimW: number, trimH: number, marginPx: number, config: CropMarksConfig, color = '#000000'): string {
     if (!config.enabled) return '';
     const geo = CropMarks.buildGeometry(trimW, trimH, config);
-    if (!geo.lines.length && !geo.circles.length) return '';
+    if (!geo.lines.length && !geo.circles.length && !geo.rects?.length) return '';
 
     const totalW = trimW + marginPx * 2;
     const totalH = trimH + marginPx * 2;
@@ -517,8 +710,9 @@ export class CropMarks {
     const circles = geo.circles.map(c =>
       `<circle cx="${c.cx + marginPx}" cy="${c.cy + marginPx}" r="${c.r}" fill="none" stroke="${color}" stroke-width="1"/>`
     ).join('');
+    const rects = CropMarks._rectsToSvgString(geo.rects, marginPx, marginPx, color);
 
-    return `<svg class="ct-crop-marks-overlay" width="${totalW}" height="${totalH}" viewBox="0 0 ${totalW} ${totalH}" style="position:absolute; left:0; top:0; pointer-events:none;">${lines}${circles}</svg>`;
+    return `<svg class="ct-crop-marks-overlay" width="${totalW}" height="${totalH}" viewBox="0 0 ${totalW} ${totalH}" style="position:absolute; left:0; top:0; pointer-events:none;">${lines}${circles}${rects}</svg>`;
   }
 
   /**
@@ -542,8 +736,9 @@ export class CropMarks {
     const percent = CropMarks.isPercentLength(trimWCss) || CropMarks.isPercentLength(trimHCss);
     const bleedPx = percent ? 0 : CropMarks.mmToPx(config.bleedMm);
     const marginPx = CropMarks.computeMargin(config, bleedPx);
+    const hasCricut = !percent && config.enabled && config.style === 'cricut';
 
-    if (marginPx <= 0) {
+    if (marginPx <= 0 && !hasCricut) {
       return { html: innerHtml, totalWidthPx: 0, totalHeightPx: 0, marginPx: 0 };
     }
 
@@ -588,6 +783,19 @@ export class CropMarks {
   static buildLiveOverlaySvg(trimW: number, trimH: number, config: CropMarksConfig, color = '#ef4444'): string {
     if (!config.enabled && config.bleedMm <= 0) return '';
     const parts: string[] = [];
+
+    if (config.enabled && config.style === 'cricut') {
+      const geo = CropMarks.buildCricutGeometry(trimW, trimH);
+      const safePath = CropMarks.buildCricutSafeZonePath(trimW, trimH, config.bleedMm);
+      if (safePath) {
+        parts.push(`<path d="${safePath}" fill="none" stroke="${color}" stroke-width="1" stroke-dasharray="5 4" opacity="0.65"/>`);
+      }
+      if (geo.rects?.length) {
+        parts.push(CropMarks._rectsToSvgString(geo.rects, 0, 0, '#000000'));
+      }
+      if (!parts.length) return '';
+      return `<svg class="ct-crop-marks-live-svg" width="${trimW}" height="${trimH}" viewBox="0 0 ${trimW} ${trimH}" style="position:absolute; inset:0; pointer-events:none;">${parts.join('')}</svg>`;
+    }
 
     if (config.bleedMm > 0) {
       const maxInset = Math.min(trimW, trimH) * 0.25;
@@ -709,6 +917,19 @@ export class CropMarks {
       const a = toPdf(l.x1, l.y1);
       const b = toPdf(l.x2, l.y2);
       page.drawLine({ start: a, end: b, thickness: 0.5, color: rgbColor });
+    }
+    if (page.drawRectangle && geo.rects?.length) {
+      for (const r of geo.rects) {
+        // In PDF's bottom-up Y axis, a screen-space rect (x, y, width, height)
+        // has its bottom-left corner at (trimLeft + x * scale, trimTop - (y + height) * scale).
+        page.drawRectangle({
+          x: trimLeft + r.x * scale,
+          y: trimTop - (r.y + r.height) * scale,
+          width: r.width * scale,
+          height: r.height * scale,
+          color: rgbColor,
+        });
+      }
     }
     if (page.drawEllipse) {
       for (const c of geo.circles) {

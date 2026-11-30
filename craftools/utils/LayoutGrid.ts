@@ -9,10 +9,21 @@ import type { GridTemplate, GridTemplateSlot } from './GridSizes.js';
 // request the first time it's used.
 import Sortable from 'sortablejs';
 import { CellPanel } from '../tools/album/CellPanel.js';
+import { CropMarks } from './CropMarks.js';
 
 export interface PageSizeDef {
   size: string;
   sizeUnit?: string;
+}
+
+export interface CricutLayoutOptions {
+  enabled: boolean;
+  bleedMm?: number;
+}
+
+export interface GridSlotCoord {
+  row: number;
+  col: number;
 }
 
 export class Craftools_LayoutGrid {
@@ -20,12 +31,83 @@ export class Craftools_LayoutGrid {
   public startPage: HTMLElement;
   public pageSize:  PageSizeDef;
   public template:  GridTemplate;
+  public cricutOptions?: CricutLayoutOptions;
 
-  constructor(editor: HTMLElement, startPage: HTMLElement, pageSize: PageSizeDef, template: GridTemplate) {
+  constructor(
+    editor: HTMLElement,
+    startPage: HTMLElement,
+    pageSize: PageSizeDef,
+    template: GridTemplate,
+    cricutOptions?: CricutLayoutOptions,
+  ) {
       this.editor = editor;
       this.startPage = startPage;
       this.pageSize = pageSize;
       this.template = template;
+      this.cricutOptions = cricutOptions;
+  }
+
+  /** Computes grid margins, cols/rows, and valid (row, col) slots, skipping
+   *  any corner cells that collide with Cricut's 4 corner L-bracket exclusion
+   *  zones when `cricutOptions.enabled` is true. */
+  static computeGridSlots(
+    docW: number,
+    docH: number,
+    unit: string,
+    template: GridTemplate,
+    cricutOptions?: CricutLayoutOptions,
+  ): {
+    mT: number; mR: number; mB: number; mL: number;
+    availableW: number; availableH: number;
+    cols: number; rows: number;
+    validCoords: GridSlotCoord[];
+    cricutCornerExcl: number;
+  } {
+    const margins = template.pageMargin.split(" ").map(v => parseFloat(v));
+    let [mT, mR, mB, mL] = margins;
+    let cricutCornerExcl = 0;
+
+    if (cricutOptions?.enabled) {
+      const bleedU = CropMarks.mmToUnit(cricutOptions.bleedMm ?? 0, unit);
+      const sideMin = CropMarks.ptToUnit(CropMarks.CRICUT_SIDE_MARGIN_PT, unit) + bleedU;
+      cricutCornerExcl = CropMarks.ptToUnit(CropMarks.CRICUT_CORNER_EXCLUSION_PT, unit) + bleedU;
+      mT = Math.max(mT, sideMin);
+      mR = Math.max(mR, sideMin);
+      mB = Math.max(mB, sideMin);
+      mL = Math.max(mL, sideMin);
+    }
+
+    const availableW = Math.max(0, docW - mL - mR);
+    const availableH = Math.max(0, docH - mT - mB);
+    const cellW = template.cellWidth || 0;
+    const cellH = template.cellHeight || 0;
+    const gap = template.cellGap || 0;
+    const slotW = cellW + gap;
+    const slotH = cellH + gap;
+
+    const cols = slotW > 0 ? (Math.floor((availableW + gap) / slotW) || 1) : 1;
+    const rows = slotH > 0 ? (Math.floor((availableH + gap) / slotH) || 1) : 1;
+
+    const validCoords: GridSlotCoord[] = [];
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        if (cricutOptions?.enabled && cellW > 0 && cellH > 0) {
+          const x = mL + c * slotW;
+          const y = mT + r * slotH;
+          if (CropMarks.rectIntersectsCricutCorner(x, y, cellW, cellH, docW, docH, cricutCornerExcl)) {
+            continue;
+          }
+        }
+        validCoords.push({ row: r, col: c });
+      }
+    }
+
+    // Fallback if every cell collided on a tiny custom sheet
+    if (validCoords.length === 0) {
+      validCoords.push({ row: 0, col: 0 });
+    }
+
+    return { mT, mR, mB, mL, availableW, availableH, cols, rows, validCoords, cricutCornerExcl };
   }
 
   get isPhotostrip(): boolean {
@@ -63,28 +145,25 @@ export class Craftools_LayoutGrid {
       const docW = pageSizeParts[0];
       const docH = pageSizeParts[1];
 
-      const margins = this.template.pageMargin.split(" ").map(v => parseFloat(v));
-      const [mT, mR, mB, mL] = margins;
+      const {
+          mT, mR, mB, mL,
+          availableW, availableH,
+          cols,
+          validCoords,
+          cricutCornerExcl,
+      } = Craftools_LayoutGrid.computeGridSlots(docW, docH, unit, this.template, this.cricutOptions);
 
       const cellW = this.template.cellWidth || 0;
       const cellH = this.template.cellHeight || 0;
       const gap = this.template.cellGap || 0;
 
-      const availableW = docW - mL - mR;
-      const availableH = docH - mT - mB;
-
       const isPromo = this.template.type === 'promo_kit';
       let perPage = 0;
-      let cols = 1, rows = 1, stripesPerPage = 1;
+      let stripesPerPage = validCoords.length;
 
       if (isPromo) {
           perPage = (this.template.cellSlots || []).reduce((sum, slot) => sum + slot.cellCount * this._itemsPerUnit(slot), 0);
       } else {
-          const slotW = cellW + gap;
-          const slotH = cellH + gap;
-          cols = Math.floor((availableW + gap) / slotW) || 1;
-          rows = Math.floor((availableH + gap) / slotH) || 1;
-          stripesPerPage = cols * rows;
           perPage = this.isPhotostrip ? stripesPerPage * this.itemsPerStripe : stripesPerPage;
       }
 
@@ -123,7 +202,7 @@ export class Craftools_LayoutGrid {
                   box-sizing: border-box;
               `;
               currentPage.appendChild(grid);
-              this._renderPromoKit(grid, items, i, perPage, unit, availableW, availableH, renderCellContentCallback);
+              this._renderPromoKit(grid, items, i, perPage, unit, availableW, availableH, renderCellContentCallback, { docW, docH, mL, mT, cricutCornerExcl });
           } else {
               grid.style.cssText = `
                   position: absolute;
@@ -141,9 +220,9 @@ export class Craftools_LayoutGrid {
               currentPage.appendChild(grid);
 
               if (this.isPhotostrip) {
-                  this._renderPhotostripes(grid, items, i, perPage, stripesPerPage, unit, photostripGroup, renderCellContentCallback);
+                  this._renderPhotostripes(grid, items, i, perPage, stripesPerPage, unit, photostripGroup, renderCellContentCallback, validCoords);
               } else {
-                  this._renderNormalCells(grid, items, i, perPage, unit, renderCellContentCallback);
+                  this._renderNormalCells(grid, items, i, perPage, unit, renderCellContentCallback, validCoords);
 
                   new Sortable(grid, {
                       animation: 200,
@@ -163,12 +242,17 @@ export class Craftools_LayoutGrid {
       }
   }
 
-  _renderNormalCells(grid: HTMLElement, items: any[], startIdx: number, perPage: number, unit: string, renderCellContentCallback?: Function) {
+  _renderNormalCells(grid: HTMLElement, items: any[], startIdx: number, perPage: number, unit: string, renderCellContentCallback?: Function, validCoords?: GridSlotCoord[]) {
       const cellW = this.template.cellWidth || 0;
       const cellH = this.template.cellHeight || 0;
 
       items.slice(startIdx, startIdx + perPage).forEach((itemData, indexOffset) => {
           const cellWrap = this._buildStripeContainer(cellW, cellH, unit, grid, startIdx + indexOffset);
+          const coord = validCoords?.[indexOffset];
+          if (coord) {
+              cellWrap.style.gridColumn = String(coord.col + 1);
+              cellWrap.style.gridRow = String(coord.row + 1);
+          }
           grid.appendChild(cellWrap);
 
           if (renderCellContentCallback) {
@@ -184,7 +268,17 @@ export class Craftools_LayoutGrid {
   // a promo-kit page with enough items can overflow the available height.
   // Flagged during a static-analysis pass; left as-is since fixing it means
   // deciding a real behavior (clip? paginate? shrink?), not a mechanical fix.
-  _renderPromoKit(grid: HTMLElement, items: any[], startIdx: number, perPage: number, unit: string, availableW: number, _availableH: number, renderCellContentCallback?: Function) {
+  _renderPromoKit(
+    grid: HTMLElement,
+    items: any[],
+    startIdx: number,
+    perPage: number,
+    unit: string,
+    availableW: number,
+    _availableH: number,
+    renderCellContentCallback?: Function,
+    cricutCtx?: { docW: number; docH: number; mL: number; mT: number; cricutCornerExcl: number },
+  ) {
       const gap = parseFloat(String(this.template.cellGap)) || 0;
       let currentX = 0;
       let currentY = 0;
@@ -213,6 +307,19 @@ export class Craftools_LayoutGrid {
               currentX = 0;
               currentY += shelfH + gap;
               shelfH = 0;
+          }
+          if (cricutCtx && cricutCtx.cricutCornerExcl > 0) {
+              const { docW, docH, mL, mT, cricutCornerExcl } = cricutCtx;
+              if (CropMarks.rectIntersectsCricutCorner(mL + currentX, mT + currentY, b.blockW, b.blockH, docW, docH, cricutCornerExcl)) {
+                  const shiftedX = Math.max(currentX, cricutCornerExcl - mL);
+                  if (shiftedX + b.blockW <= availableW && !CropMarks.rectIntersectsCricutCorner(mL + shiftedX, mT + currentY, b.blockW, b.blockH, docW, docH, cricutCornerExcl)) {
+                      currentX = shiftedX;
+                  } else {
+                      currentX = 0;
+                      currentY += Math.max(shelfH + gap, cricutCornerExcl - mT - currentY);
+                      shelfH = 0;
+                  }
+              }
           }
           b.x = currentX;
           b.y = currentY;
@@ -306,7 +413,7 @@ export class Craftools_LayoutGrid {
       });
   }
 
-  _renderPhotostripes(grid: HTMLElement, items: any[], startIdx: number, perPage: number, stripesPerPage: number, unit: string, photostripGroup: string, renderCellContentCallback?: Function) {
+  _renderPhotostripes(grid: HTMLElement, items: any[], startIdx: number, perPage: number, stripesPerPage: number, unit: string, photostripGroup: string, renderCellContentCallback?: Function, validCoords?: GridSlotCoord[]) {
       const cellW = this.template.cellWidth || 0;
       const cellH = this.template.cellHeight || 0;
       const stripItems = items.slice(startIdx, startIdx + perPage);
@@ -316,6 +423,11 @@ export class Craftools_LayoutGrid {
           if (stripeItems.length === 0) break;
 
           const stripeEl = this._buildStripeContainer(cellW, cellH, unit, grid, startIdx + s * this.itemsPerStripe);
+          const coord = validCoords?.[s];
+          if (coord) {
+              stripeEl.style.gridColumn = String(coord.col + 1);
+              stripeEl.style.gridRow = String(coord.row + 1);
+          }
           grid.appendChild(stripeEl);
 
           this._buildInnerStripGrid(stripeEl, this.template, stripeItems, startIdx + s * this.itemsPerStripe, unit, photostripGroup, renderCellContentCallback);

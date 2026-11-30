@@ -220,6 +220,20 @@ export class AlbumTool {
     };
 
     // ── Helpers ────────────────────────────────────────────────────────
+    const isCricutActive = (): boolean => {
+      const albumCm = CropMarks.readAlbumConfig(pageEl);
+      if (albumCm.enabled && albumCm.style === 'cricut') return true;
+      const pageCm = CropMarks.readConfig(pageEl);
+      return pageCm.enabled && pageCm.style === 'cricut';
+    };
+
+    const getCricutBleedMm = (): number => {
+      const albumCm = CropMarks.readAlbumConfig(pageEl);
+      if (albumCm.enabled && albumCm.style === 'cricut') return albumCm.bleedMm;
+      const pageCm = CropMarks.readConfig(pageEl);
+      return pageCm.bleedMm;
+    };
+
     const calcPerPage = (template: AlbumTemplate, size: PageSize): number => {
       if (template.type === 'promo_kit') {
         // Slots that are themselves photostrips (cellLines/cellColumns) consume
@@ -234,14 +248,16 @@ export class AlbumTool {
       const parts = size.size.split(',').map(Number);
       const docW = parts[0];
       const docH = parts[1];
-      const margins = template.pageMargin.split(' ').map(v => parseFloat(v));
-      const [mT, mR, mB, mL] = margins;
-      const cellW = template.cellWidth;
-      const cellH = template.cellHeight;
-      const gap = template.cellGap;
-      const cols = Math.floor((docW - mL - mR + gap) / (cellW + gap)) || 1;
-      const rows = Math.floor((docH - mT - mB + gap) / (cellH + gap)) || 1;
-      const stripesPerPage = cols * rows;
+      const unit = size.sizeUnit || 'mm';
+      const cricutOpts = isCricutActive() ? { enabled: true, bleedMm: getCricutBleedMm() } : undefined;
+      const { validCoords } = Craftools_LayoutGrid.computeGridSlots(
+        docW,
+        docH,
+        unit,
+        template as unknown as import('../../utils/GridSizes.js').GridTemplate,
+        cricutOpts,
+      );
+      const stripesPerPage = validCoords.length;
       // For photostrips, multiply by number of slots per stripe
       const itemsPerStripe = (template.cellLines || 1) * (template.cellColumns || 1);
       return stripesPerPage * itemsPerStripe;
@@ -656,7 +672,7 @@ export class AlbumTool {
                             `).join('')}
                         </div>
                     </div>
-                    <div class="ct-field ct-field--block" style="margin-top:8px;">
+                    <div class="ct-field ct-field--block" style="${cmConfig.style === 'cricut' ? 'display:none;' : ''} margin-top:8px;">
                         <span class="craftools-label">${I18n.t('pageTool.cropMarksCount')}</span>
                         <div class="ct-pill-group" id="album-cropmarks-count-group" style="display:flex; gap:6px; margin-top:4px;">
                             <button type="button" class="craftools-topbtn album-cropmarks-count-btn" data-count="4" style="flex:1; justify-content:center; ${cmConfig.count === 4 ? 'background:var(--accent, #3b82f6); color:#fff;' : ''}">${I18n.t('pageTool.cropMarksCount4')}</button>
@@ -664,6 +680,7 @@ export class AlbumTool {
                             <button type="button" class="craftools-topbtn album-cropmarks-count-btn" data-count="8" style="flex:1; justify-content:center; ${cmConfig.count === 8 ? 'background:var(--accent, #3b82f6); color:#fff;' : ''}">${I18n.t('pageTool.cropMarksCount8')}</button>
                         </div>
                     </div>
+                    ${cmConfig.style === 'cricut' ? `<p style="margin:8px 0 0 0; font-size:10px; color:var(--text-muted); line-height:1.4;">${I18n.t('pageTool.cropMarksCricutHint')}</p>` : ''}
                     <div class="ct-field ct-field--block" style="margin-top:10px; padding-top:10px; border-top:1px dashed var(--border, #e4e4e7);">
                         <span class="craftools-label">${I18n.t('pageTool.bleedLabel')}</span>
                         <div style="display:flex; align-items:center; gap:6px; margin-top:4px;">
@@ -1106,6 +1123,7 @@ export class AlbumTool {
     { value: 'standard', labelKey: 'cropMarksStyleStandard' },
     { value: 'cross',    labelKey: 'cropMarksStyleCross' },
     { value: 'circle',   labelKey: 'cropMarksStyleCircle' },
+    { value: 'cricut',   labelKey: 'cropMarksStyleCricut' },
   ];
 
   /**
@@ -1198,7 +1216,15 @@ export class AlbumTool {
       fr.readAsDataURL(f);
     })));
 
-    const gridSystem = new Craftools_LayoutGrid(editor, startPage, pageSize, template);
+    const albumCm = CropMarks.readAlbumConfig(startPage);
+    const pageCm = CropMarks.readConfig(startPage);
+    const cricutOptions = (albumCm.enabled && albumCm.style === 'cricut')
+      ? { enabled: true, bleedMm: albumCm.bleedMm }
+      : (pageCm.enabled && pageCm.style === 'cricut')
+        ? { enabled: true, bleedMm: pageCm.bleedMm }
+        : undefined;
+
+    const gridSystem = new Craftools_LayoutGrid(editor, startPage, pageSize, template, cricutOptions);
     const unit = pageSize.sizeUnit || 'px';
 
     await gridSystem.render(images, (cellContainer: HTMLElement, imgData: PhotoImageData, _idx: number, slotOverride?: AlbumTemplate) => {
@@ -1269,7 +1295,15 @@ export class AlbumTool {
     const allElements: Array<HTMLElement & { _linkedElements?: HTMLElement[] }> = [];
     const items = Array(quantity).fill(imgData);
 
-    const gridSystem = new Craftools_LayoutGrid(editor, startPage, pageSize, template);
+    const albumCm = CropMarks.readAlbumConfig(startPage);
+    const pageCm = CropMarks.readConfig(startPage);
+    const cricutOptions = (albumCm.enabled && albumCm.style === 'cricut')
+      ? { enabled: true, bleedMm: albumCm.bleedMm }
+      : (pageCm.enabled && pageCm.style === 'cricut')
+        ? { enabled: true, bleedMm: pageCm.bleedMm }
+        : undefined;
+
+    const gridSystem = new Craftools_LayoutGrid(editor, startPage, pageSize, template, cricutOptions);
     const unit = pageSize.sizeUnit || 'px';
 
     await gridSystem.render(items, (cellContainer: HTMLElement, cardImgData: PhotoImageData, _idx: number, slotOverride?: AlbumTemplate) => {

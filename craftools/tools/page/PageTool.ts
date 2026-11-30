@@ -1057,9 +1057,11 @@ export class PageTool {
     { value: 'standard', labelKey: 'cropMarksStyleStandard' },
     { value: 'cross',    labelKey: 'cropMarksStyleCross' },
     { value: 'circle',   labelKey: 'cropMarksStyleCircle' },
+    { value: 'cricut',   labelKey: 'cropMarksStyleCricut' },
   ];
 
   private static _renderCropMarksTabHtml(config: CropMarksConfig): string {
+    const isCricut = config.style === 'cricut';
     return `
       ${PageTool._toggleRowHtml('cropmarks-enable-chk', I18n.t('pageTool.cropMarksEnable'), config.enabled)}
       <div id="cropmarks-fields-wrap" style="${config.enabled ? '' : 'display:none;'} margin-top:8px;">
@@ -1071,7 +1073,7 @@ export class PageTool {
             `).join('')}
           </div>
         </div>
-        <div class="ct-field ct-field--block" style="margin-top:8px;">
+        <div class="ct-field ct-field--block" id="cropmarks-count-wrap" style="${isCricut ? 'display:none;' : ''} margin-top:8px;">
           <span class="craftools-label">${I18n.t('pageTool.cropMarksCount')}</span>
           <div class="ct-pill-group" id="cropmarks-count-group" style="display:flex; gap:6px; margin-top:4px;">
             <button type="button" class="craftools-topbtn cropmarks-count-btn" data-count="4" style="flex:1; justify-content:center; ${config.count === 4 ? 'background:var(--accent, #3b82f6); color:#fff;' : ''}">${I18n.t('pageTool.cropMarksCount4')}</button>
@@ -1079,6 +1081,7 @@ export class PageTool {
             <button type="button" class="craftools-topbtn cropmarks-count-btn" data-count="8" style="flex:1; justify-content:center; ${config.count === 8 ? 'background:var(--accent, #3b82f6); color:#fff;' : ''}">${I18n.t('pageTool.cropMarksCount8')}</button>
           </div>
         </div>
+        ${isCricut ? `<p style="margin:8px 0 0 0; font-size:10px; color:var(--text-muted); line-height:1.4;">${I18n.t('pageTool.cropMarksCricutHint')}</p>` : ''}
       </div>
       <div class="ct-field ct-field--block" style="margin-top:10px; padding-top:10px; border-top:1px dashed var(--border, #e4e4e7);">
         <span class="craftools-label">${I18n.t('pageTool.bleedLabel')}</span>
@@ -1114,11 +1117,7 @@ export class PageTool {
         const style = (btn.getAttribute('data-style') as CropMarksStyle) || 'standard';
         CropMarks.writeConfig(pageEl, { style });
         CropMarks.renderLiveOverlay(pageEl);
-        wrap.querySelectorAll<HTMLButtonElement>('.cropmarks-style-btn').forEach(b => {
-          const active = b === btn;
-          b.style.background = active ? 'var(--accent, #3b82f6)' : '';
-          b.style.color      = active ? '#fff' : '';
-        });
+        rerender();
       });
     });
 

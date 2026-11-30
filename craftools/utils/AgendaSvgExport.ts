@@ -736,6 +736,8 @@ export class AgendaSvgExport {
     if (marginPx > 0) {
       CropMarks.wrapSvgForBleed(svg, trimWpx, trimHpx, marginPx, size.background || '#ffffff');
       CropMarks.appendSvgOverlay(svg, trimWpx, trimHpx, config, marginPx, marginPx);
+    } else if (!percent && config.enabled && config.style === 'cricut') {
+      CropMarks.appendSvgOverlay(svg, trimWpx, trimHpx, config, 0, 0);
     }
 
     // Album grid-aligned marks are independent of page-level bleed/marks --
