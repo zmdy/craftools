@@ -58,6 +58,10 @@ I18n.addTranslations('albumTool', {
         generateAlbum: "Gerar Álbum",
         clearAlbum: "Apagar Álbum",
         exportCricutCutSvg: "Exportar SVG de Corte (Cricut)",
+        borderMode: "Aplicação da Borda",
+        borderModeCells: "Todos os slots",
+        borderModeOuter: "Apenas externa",
+        borderModeBox: "Borda total",
 
         cropMarksTab: "Marcas de Corte",
         cropMarksEnable: "Ativar marcas de corte",
@@ -121,6 +125,10 @@ I18n.addTranslations('albumTool', {
         generateAlbum: "Generate Album",
         clearAlbum: "Clear Album",
         exportCricutCutSvg: "Export Cricut Cut SVG",
+        borderMode: "Border Application",
+        borderModeCells: "All slots",
+        borderModeOuter: "Outer only",
+        borderModeBox: "Total box",
 
         cropMarksTab: "Crop Marks",
         cropMarksEnable: "Enable crop marks",
@@ -184,6 +192,10 @@ I18n.addTranslations('albumTool', {
         generateAlbum: "Generar Álbum",
         clearAlbum: "Borrar Álbum",
         exportCricutCutSvg: "Exportar SVG de Corte (Cricut)",
+        borderMode: "Aplicación del Borde",
+        borderModeCells: "Todos los espacios",
+        borderModeOuter: "Solo externo",
+        borderModeBox: "Borde total",
 
         cropMarksTab: "Marcas de Corte",
         cropMarksEnable: "Activar marcas de corte",

@@ -38,10 +38,11 @@
 import { ImageTool as ImageToolTyped } from '../image/ImageTool.js';
 const ImageTool = ImageToolTyped as any;
 import { I18n } from '../../settings/Translations.js';
-import { Craftools_LayoutGrid } from '../../utils/LayoutGrid.js';
+import { Craftools_LayoutGrid, type AlbumBorderMode } from '../../utils/LayoutGrid.js';
 import { loadGridSizes } from '../../utils/ApiDataLoader.js';
 import { PropertyRenderer } from '../../utils/PropertyRenderer';
 import { borderSection } from '../../utils/CommonSchema';
+import type { Section } from '../../types/PropertySchema';
 import { CellPanel } from './CellPanel.js';
 import { GeneratorTool } from '../generator/GeneratorTool.js';
 import { PanelUI } from '../../utils/PanelUI.js';
@@ -996,18 +997,44 @@ export class AlbumTool {
       if (existingGrid) {
         // Build a fake element seeded with the current grid-cell border so
         // PropertyRenderer can show the right initial values. Uses borderSection()
-        // from CommonSchema instead of the legacy CommonProperties.renderBorder().
+        // from CommonSchema extended with `borderMode` ('cells' | 'outer' | 'box').
         const gridCell = pageEl?.querySelector('.craftools-grid-cell') as HTMLElement | null;
-        const rawColor = gridCell?.style.borderColor ?? '';
-        const initialBorderColor = _rgbToHex(rawColor) || '#000000';
+        const rawColor = existingGrid.dataset['borderColor'] || gridCell?.style.borderColor || '';
+        const initialBorderColor = rawColor.startsWith('#') ? rawColor : (_rgbToHex(rawColor) || '#000000');
+        const initialBorderWidth = parseFloat(existingGrid.dataset['borderWidth'] ?? gridCell?.style.borderWidth ?? '0') || 0;
+        const initialBorderStyle = existingGrid.dataset['borderStyle'] || gridCell?.style.borderStyle || 'none';
+        const initialBorderMode = Craftools_LayoutGrid.parseBorderMode(
+          existingGrid.dataset['borderMode'] ?? pageEl?.dataset['albumBorderMode'],
+        );
+
         const fakeEl = document.createElement('div');
         fakeEl.dataset.ctState = JSON.stringify({
-          borderWidth: parseFloat(gridCell?.style.borderWidth ?? '0') || 0,
-          borderStyle: gridCell?.style.borderStyle || 'none',
+          borderMode:  initialBorderMode,
+          borderWidth: initialBorderWidth,
+          borderStyle: initialBorderStyle,
           borderColor: initialBorderColor,
         });
 
-        PropertyRenderer.render(panelBody, [borderSection()], fakeEl, (key, value) => {
+        const baseBorderSec = borderSection();
+        const albumBorderSec: Section = {
+          ...baseBorderSec,
+          fields: [
+            {
+              type: 'pill-group',
+              key: 'borderMode',
+              label: 'Aplicação da Borda',
+              i18nKey: 'albumTool.borderMode',
+              options: [
+                { value: 'cells', label: 'Todos os slots', i18nKey: 'albumTool.borderModeCells', icon: 'grid_view' },
+                { value: 'outer', label: 'Apenas externa', i18nKey: 'albumTool.borderModeOuter', icon: 'crop_free' },
+                { value: 'box',   label: 'Borda total',    i18nKey: 'albumTool.borderModeBox',   icon: 'check_box_outline_blank' },
+              ],
+            },
+            ...baseBorderSec.fields,
+          ],
+        };
+
+        const onBorderChange = (key: string, value: unknown): void => {
           PropertyRenderer.applyChange(fakeEl, key, value);
           const s = PropertyRenderer._readState(fakeEl);
 
@@ -1019,13 +1046,21 @@ export class AlbumTool {
             } catch {}
           }
 
+          const mode = Craftools_LayoutGrid.parseBorderMode(s.borderMode as string);
           Craftools_LayoutGrid.updateBorders(
             editor,
             s.borderWidth ?? 0,
             s.borderStyle ?? 'none',
             parsedColor,
+            mode,
           );
-        });
+
+          if (key === 'borderMode') {
+            PropertyRenderer.render(panelBody, [albumBorderSec], fakeEl, onBorderChange);
+          }
+        };
+
+        PropertyRenderer.render(panelBody, [albumBorderSec], fakeEl, onBorderChange);
       }
 
       // ── Bind: Marcas de Corte (grid-aligned crop marks) ──────────────

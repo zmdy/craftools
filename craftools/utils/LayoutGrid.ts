@@ -34,6 +34,8 @@ export interface CricutSlotPlacement {
   rotated: boolean;
 }
 
+export type AlbumBorderMode = 'cells' | 'outer' | 'box';
+
 export class Craftools_LayoutGrid {
   public editor:    HTMLElement;
   public startPage: HTMLElement;
@@ -291,6 +293,14 @@ export class Craftools_LayoutGrid {
       let currentPage = this.startPage;
       let pagesWrapper = this.editor.querySelector('#pages-wrapper') as HTMLElement;
 
+      const existingGrid = this.startPage.querySelector<HTMLElement>(':scope > .craftools-grid-container');
+      const preservedBorderWidth = existingGrid?.dataset['borderWidth'] ?? this.startPage.dataset['albumBorderWidth'] ?? '1';
+      const preservedBorderStyle = existingGrid?.dataset['borderStyle'] ?? this.startPage.dataset['albumBorderStyle'] ?? 'dashed';
+      const preservedBorderColor = existingGrid?.dataset['borderColor'] ?? this.startPage.dataset['albumBorderColor'] ?? '#cccccc';
+      const preservedBorderMode = Craftools_LayoutGrid.parseBorderMode(
+        existingGrid?.dataset['borderMode'] ?? this.startPage.dataset['albumBorderMode'],
+      );
+
       const photostripGroup = `photostrip-group-${Date.now()}`;
 
       for (let i = 0; i < items.length; i += perPage) {
@@ -308,10 +318,11 @@ export class Craftools_LayoutGrid {
 
           let grid = document.createElement('div');
           grid.className = "craftools-grid-container";
-          grid.dataset['borderWidth'] = '1';
-          grid.dataset['borderStyle'] = 'dashed';
-          grid.dataset['borderColor'] = '#cccccc';
-          grid.dataset['gridSource'] = 'album';
+          grid.dataset['borderWidth'] = preservedBorderWidth;
+          grid.dataset['borderStyle'] = preservedBorderStyle;
+          grid.dataset['borderColor'] = preservedBorderColor;
+          grid.dataset['borderMode']  = preservedBorderMode;
+          grid.dataset['gridSource']  = 'album';
 
           if (isPromo) {
               grid.style.cssText = `
@@ -402,6 +413,14 @@ export class Craftools_LayoutGrid {
                   });
               }
           }
+
+          Craftools_LayoutGrid.applyGridBorders(
+            grid,
+            preservedBorderWidth,
+            preservedBorderStyle,
+            preservedBorderColor,
+            preservedBorderMode,
+          );
       }
   }
 
@@ -858,22 +877,169 @@ export class Craftools_LayoutGrid {
       return cellWrap;
   }
 
-  static updateBorders(editor: HTMLElement, width: string | number, style: string, color: string): void {
+  static parseBorderMode(raw: string | undefined | null): AlbumBorderMode {
+      if (raw === 'outer' || raw === 'box') return raw;
+      return 'cells';
+  }
+
+  private static _measureCellsInGrid(grid: HTMLElement): Array<{
+      el: HTMLElement;
+      left: number;
+      top: number;
+      right: number;
+      bottom: number;
+  }> {
+      const cells = [...grid.querySelectorAll<HTMLElement>('.craftools-grid-cell')];
+      if (!cells.length) return [];
+
+      const gridRect = grid.getBoundingClientRect();
+      const useDom = gridRect.width > 0 && gridRect.height > 0 && grid.offsetWidth > 0 && grid.offsetHeight > 0;
+      const scaleX = useDom ? grid.offsetWidth / gridRect.width : 1;
+      const scaleY = useDom ? grid.offsetHeight / gridRect.height : 1;
+
+      return cells.map(el => {
+          if (useDom) {
+              const r = el.getBoundingClientRect();
+              const left   = (r.left   - gridRect.left) * scaleX;
+              const top    = (r.top    - gridRect.top)  * scaleY;
+              const right  = (r.right  - gridRect.left) * scaleX;
+              const bottom = (r.bottom - gridRect.top)  * scaleY;
+              return { el, left, top, right, bottom };
+          }
+          const left = el.offsetLeft;
+          const top  = el.offsetTop;
+          return { el, left, top, right: left + el.offsetWidth, bottom: top + el.offsetHeight };
+      });
+  }
+
+  /** Applies border styling (`cells`, `outer`, or `box`) to a single grid
+   *  container without touching other grids. */
+  static applyGridBorders(
+      grid: HTMLElement,
+      width: string | number,
+      style: string,
+      color: string,
+      mode?: AlbumBorderMode,
+  ): void {
+      const resolvedMode = mode ?? Craftools_LayoutGrid.parseBorderMode(grid.dataset['borderMode']);
+      const wNum = parseFloat(String(width)) || 0;
+      const effectiveStyle = wNum <= 0 ? 'none' : style;
+
+      grid.dataset['borderWidth'] = String(wNum);
+      grid.dataset['borderStyle'] = style;
+      grid.dataset['borderColor'] = color;
+      grid.dataset['borderMode']  = resolvedMode;
+
+      const pageEl = grid.closest<HTMLElement>('.craftools-page');
+      if (pageEl) {
+          pageEl.dataset['albumBorderWidth'] = String(wNum);
+          pageEl.dataset['albumBorderStyle'] = style;
+          pageEl.dataset['albumBorderColor'] = color;
+          pageEl.dataset['albumBorderMode']  = resolvedMode;
+      }
+
+      grid.querySelectorAll(':scope > .ct-grid-total-border').forEach(el => el.remove());
+
+      const measured = Craftools_LayoutGrid._measureCellsInGrid(grid);
+      if (!measured.length) return;
+
+      const setCellVars = (cell: HTMLElement, w: number | string, s: string, c: string) => {
+          cell.style.setProperty('--cell-border-width', `${w}px`);
+          cell.style.setProperty('--cell-border-style', s);
+          cell.style.setProperty('--cell-border-color', c);
+      };
+
+      if (resolvedMode === 'cells') {
+          for (const { el } of measured) {
+              el.style.borderWidth = `${wNum}px`;
+              el.style.borderStyle = style;
+              el.style.borderColor = color;
+              setCellVars(el, wNum, style, color);
+          }
+          return;
+      }
+
+      if (resolvedMode === 'box') {
+          let minL = Infinity, minT = Infinity, maxR = -Infinity, maxB = -Infinity;
+          for (const m of measured) {
+              m.el.style.borderWidth = '0px';
+              m.el.style.borderStyle = 'none';
+              m.el.style.borderColor = color;
+              setCellVars(m.el, 0, 'none', color);
+              if (m.left   < minL) minL = m.left;
+              if (m.top    < minT) minT = m.top;
+              if (m.right  > maxR) maxR = m.right;
+              if (m.bottom > maxB) maxB = m.bottom;
+          }
+          if (wNum > 0 && effectiveStyle !== 'none' && maxR > minL && maxB > minT) {
+              const box = document.createElement('div');
+              box.className = 'ct-grid-total-border';
+              box.style.cssText = `
+                  position: absolute;
+                  left: ${minL}px;
+                  top: ${minT}px;
+                  width: ${maxR - minL}px;
+                  height: ${maxB - minT}px;
+                  border: ${wNum}px ${effectiveStyle} ${color};
+                  box-sizing: border-box;
+                  pointer-events: none;
+                  z-index: 3;
+              `;
+              grid.appendChild(box);
+          }
+          return;
+      }
+
+      // resolvedMode === 'outer': keep only exposed perimeter cell edges (no internal dividers)
+      const tol = 2;
+      for (let i = 0; i < measured.length; i++) {
+          const a = measured[i];
+          let hasTop = false, hasRight = false, hasBottom = false, hasLeft = false;
+
+          for (let j = 0; j < measured.length; j++) {
+              if (i === j) continue;
+              const b = measured[j];
+              const hOverlap = Math.min(a.right, b.right) - Math.max(a.left, b.left) > tol;
+              const vOverlap = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > tol;
+
+              if (hOverlap && Math.abs(b.bottom - a.top) <= tol) hasTop = true;
+              if (hOverlap && Math.abs(b.top - a.bottom) <= tol) hasBottom = true;
+              if (vOverlap && Math.abs(b.right - a.left) <= tol) hasLeft = true;
+              if (vOverlap && Math.abs(b.left - a.right) <= tol) hasRight = true;
+          }
+
+          const cell = a.el;
+          cell.style.borderTopWidth    = hasTop    ? '0px' : `${wNum}px`;
+          cell.style.borderTopStyle    = hasTop    ? 'none' : style;
+          cell.style.borderTopColor    = color;
+
+          cell.style.borderRightWidth  = hasRight  ? '0px' : `${wNum}px`;
+          cell.style.borderRightStyle  = hasRight  ? 'none' : style;
+          cell.style.borderRightColor  = color;
+
+          cell.style.borderBottomWidth = hasBottom ? '0px' : `${wNum}px`;
+          cell.style.borderBottomStyle = hasBottom ? 'none' : style;
+          cell.style.borderBottomColor = color;
+
+          cell.style.borderLeftWidth   = hasLeft   ? '0px' : `${wNum}px`;
+          cell.style.borderLeftStyle   = hasLeft   ? 'none' : style;
+          cell.style.borderLeftColor   = color;
+
+          setCellVars(cell, wNum, style, color);
+      }
+  }
+
+  static updateBorders(
+      editor: HTMLElement,
+      width: string | number,
+      style: string,
+      color: string,
+      mode?: AlbumBorderMode,
+  ): void {
       if (!editor) return;
 
-      editor.querySelectorAll<HTMLElement>('.craftools-grid-cell').forEach(cell => {
-          cell.style.borderWidth = `${width}px`;
-          cell.style.borderStyle = style;
-          cell.style.borderColor = color;
-          cell.style.setProperty('--cell-border-width', `${width}px`);
-          cell.style.setProperty('--cell-border-style', style);
-          cell.style.setProperty('--cell-border-color', color);
-      });
-
       editor.querySelectorAll<HTMLElement>('.craftools-grid-container').forEach(grid => {
-          grid.dataset['borderWidth'] = String(width);
-          grid.dataset['borderStyle'] = style;
-          grid.dataset['borderColor'] = color;
+          Craftools_LayoutGrid.applyGridBorders(grid, width, style, color, mode);
       });
   }
 }
