@@ -990,7 +990,9 @@ export class Craftools_LayoutGrid {
           return;
       }
 
-      // resolvedMode === 'outer': keep only exposed perimeter cell edges (no internal dividers)
+      // resolvedMode === 'outer': keep only outer-facing cell edges (no internal dividers),
+      // checking across any cellGap (`b.bottom <= a.top + tol`, etc.) so gaps > 0
+      // don't re-introduce internal borders between neighboring slots.
       const tol = 2;
       for (let i = 0; i < measured.length; i++) {
           const a = measured[i];
@@ -1002,10 +1004,10 @@ export class Craftools_LayoutGrid {
               const hOverlap = Math.min(a.right, b.right) - Math.max(a.left, b.left) > tol;
               const vOverlap = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > tol;
 
-              if (hOverlap && Math.abs(b.bottom - a.top) <= tol) hasTop = true;
-              if (hOverlap && Math.abs(b.top - a.bottom) <= tol) hasBottom = true;
-              if (vOverlap && Math.abs(b.right - a.left) <= tol) hasLeft = true;
-              if (vOverlap && Math.abs(b.left - a.right) <= tol) hasRight = true;
+              if (hOverlap && b.bottom <= a.top + tol)    hasTop = true;
+              if (hOverlap && b.top >= a.bottom - tol)    hasBottom = true;
+              if (vOverlap && b.right <= a.left + tol)    hasLeft = true;
+              if (vOverlap && b.left >= a.right - tol)    hasRight = true;
           }
 
           const cell = a.el;
