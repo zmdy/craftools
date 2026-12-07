@@ -49,7 +49,7 @@ import { PanelUI } from '../../utils/PanelUI.js';
 import { AppSettings } from '../../utils/AppSettings.js';
 import { AlbumPreviewSVG } from '../../utils/AlbumPreviewSVG.js';
 import { CropMarks, type CropMarksConfig, type CropMarksStyle } from '../../utils/CropMarks.js';
-import { PageGuideLines, type GuideAlign } from '../../utils/PageGuideLines.js';
+import { PageGuideLines } from '../../utils/PageGuideLines.js';
 import * as ImageQuality from '../../utils/ImageQuality.js';
 import './AlbumTool_Translations.js';
 
@@ -703,41 +703,6 @@ export class AlbumTool {
 
       const guideConfig = PageGuideLines.readConfig(pageEl);
       const albumGuideState = PageGuideLines.readAlbumGuideState(pageEl);
-      const htmlGuideLines = `
-        ${PageGuideLines.renderSectionHtml(guideConfig, 'album-guide')}
-        <div id="album-guide-adapt-wrap" style="display:${guideConfig.enabled ? 'block' : 'none'};margin-top:10px;padding-top:10px;border-top:1px dashed var(--border, #e4e4e7);">
-          <div class="ct-field ct-field--block">
-            <div class="craftools-toggle-row" style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-              <div>
-                <span class="craftools-label" style="margin:0;">${I18n.t('albumTool.guideAdaptSlots')}</span>
-                <div class="ct-hint" style="margin-top:2px;">${I18n.t('albumTool.guideAdaptHint')}</div>
-              </div>
-              <label class="ct-toggle">
-                <input type="checkbox" id="album-guide-adapt" ${albumGuideState.adaptToGuides ? 'checked' : ''}>
-                <span class="ct-toggle-track"></span>
-              </label>
-            </div>
-          </div>
-
-          <div id="album-guide-align-wrap" class="ct-field ct-field--block" style="display:${albumGuideState.adaptToGuides ? 'block' : 'none'};margin-top:8px;">
-            <label class="craftools-label">${I18n.t('albumTool.guideAlignLabel')}</label>
-            <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:4px;max-width:156px;margin-top:4px;">
-              ${AlbumTool._GUIDE_ALIGN_POSITIONS.map(pos => {
-                const isActive = albumGuideState.guideAlign === pos.align;
-                return `
-                  <button type="button"
-                    class="craftools-topbtn album-guide-align-btn ${isActive ? 'active' : ''}"
-                    data-guide-align="${pos.align}"
-                    title="${I18n.t(`albumTool.${pos.titleKey}`)}"
-                    style="height:34px;justify-content:center;padding:0;${isActive ? 'background:var(--accent, #ff6b00);color:#fff;border-color:var(--accent, #ff6b00);' : ''}">
-                    <span class="material-icons" style="font-size:16px;">${pos.icon}</span>
-                  </button>
-                `;
-              }).join('')}
-            </div>
-          </div>
-        </div>
-      `;
 
       // Determine which accordion should be open based on step completion
       // (wizard-step UX: guide the user to the next relevant section).
@@ -764,7 +729,7 @@ export class AlbumTool {
           PanelUI.accordion('album-qualidade', 'high_quality', I18n.t('albumTool.qualityTab') || 'Qualidade', htmlQualidade, { open: false }) +
           PanelUI.accordion('album-configs', 'settings', I18n.t('albumTool.settings') || 'Configurações', htmlConfigs, { open: openConfigs }) +
           PanelUI.accordion('album-cropmarks', 'content_cut', I18n.t('albumTool.cropMarksTab') || 'Marcas de Corte', htmlCropMarks, { open: openCropMarks }) +
-          PanelUI.accordion('album-guidelines', 'grid_on', I18n.t('albumTool.guideLinesTab') || 'Linha de Grade', htmlGuideLines, { open: false }) +
+          PanelUI.accordion('album-guidelines', 'grid_on', I18n.t('albumTool.guideLinesTab') || 'Linha de Grade', '', { open: false }) +
           PanelUI.accordion('album-acoes', 'play_arrow', I18n.t('albumTool.actions') || 'Ações', htmlAcoes, { open: openAcoes });
       });
 
@@ -1158,58 +1123,17 @@ export class AlbumTool {
       }
 
       // ── Bind: Linha de Grade (exportable guide lines + slot adaptation) ─
-      const syncGuideLayoutAndOverlay = (): void => {
-        const albumPages = AlbumTool._findAlbumPages(editor, pageEl);
-        const curCfg = PageGuideLines.readConfig(pageEl);
-        const curState = PageGuideLines.readAlbumGuideState(pageEl);
-        const adaptWrap = panelBody.querySelector<HTMLElement>('#album-guide-adapt-wrap');
-        const alignWrap = panelBody.querySelector<HTMLElement>('#album-guide-align-wrap');
-        if (adaptWrap) adaptWrap.style.display = curCfg.enabled ? 'block' : 'none';
-        if (alignWrap) alignWrap.style.display = curState.adaptToGuides ? 'block' : 'none';
-        albumPages.forEach(page => {
-          if (page !== pageEl) {
-            PageGuideLines.writeConfig(page, curCfg);
-            PageGuideLines.writeAlbumGuideState(page, curState);
-          }
-          PageGuideLines.renderLiveOverlay(page);
-        });
-        Craftools_LayoutGrid.updateGuideLayoutOnPages(albumPages);
-      };
-
-      PageGuideLines.bindSectionEvents({
-        panelRoot: panelBody,
-        getPages: () => AlbumTool._findAlbumPages(editor, pageEl),
-        idPrefix: 'album-guide',
-        onChange: () => syncGuideLayoutAndOverlay(),
-      });
-
-      const chkAdapt = panelBody.querySelector<HTMLInputElement>('#album-guide-adapt');
-      if (chkAdapt) {
-        chkAdapt.addEventListener('change', () => {
-          AlbumTool._findAlbumPages(editor, pageEl).forEach(page => {
-            PageGuideLines.writeAlbumGuideState(page, { adaptToGuides: chkAdapt.checked });
-          });
-          syncGuideLayoutAndOverlay();
+      const albumGuideContent = panelBody.querySelector<HTMLElement>('[data-accordion-id="album-guidelines"] .ct-accordion-content');
+      if (albumGuideContent) {
+        PageGuideLines.mountSection({
+          container: albumGuideContent,
+          includeAlbumControls: true,
+          getPages: () => AlbumTool._findAlbumPages(editor, pageEl),
+          onChange: () => {
+            Craftools_LayoutGrid.updateGuideLayoutOnPages(AlbumTool._findAlbumPages(editor, pageEl));
+          },
         });
       }
-
-      const alignBtns = panelBody.querySelectorAll<HTMLButtonElement>('.album-guide-align-btn');
-      alignBtns.forEach(btn => {
-        btn.addEventListener('click', () => {
-          const align = PageGuideLines.normalizeAlign(btn.getAttribute('data-guide-align'));
-          alignBtns.forEach(b => {
-            const active = b === btn;
-            b.classList.toggle('active', active);
-            b.style.background = active ? 'var(--accent, #ff6b00)' : '';
-            b.style.color = active ? '#fff' : '';
-            b.style.borderColor = active ? 'var(--accent, #ff6b00)' : '';
-          });
-          AlbumTool._findAlbumPages(editor, pageEl).forEach(page => {
-            PageGuideLines.writeAlbumGuideState(page, { guideAlign: align });
-          });
-          syncGuideLayoutAndOverlay();
-        });
-      });
 
       // Bind accordion toggles at the very end so dynamic accordions like "Forma" are also bound
       PanelUI.bindAccordions(panelBody);
@@ -1274,18 +1198,6 @@ export class AlbumTool {
     { value: 'cross',    labelKey: 'cropMarksStyleCross' },
     { value: 'circle',   labelKey: 'cropMarksStyleCircle' },
     { value: 'cricut',   labelKey: 'cropMarksStyleCricut' },
-  ];
-
-  private static readonly _GUIDE_ALIGN_POSITIONS: Array<{ align: GuideAlign; icon: string; titleKey: string }> = [
-    { align: 'top-left',      icon: 'north_west',          titleKey: 'snapTopLeft' },
-    { align: 'top-center',    icon: 'north',               titleKey: 'snapTopCenter' },
-    { align: 'top-right',     icon: 'north_east',          titleKey: 'snapTopRight' },
-    { align: 'center-left',   icon: 'west',                titleKey: 'snapCenterLeft' },
-    { align: 'center-center', icon: 'center_focus_strong', titleKey: 'snapCenterCenter' },
-    { align: 'center-right',  icon: 'east',                titleKey: 'snapCenterRight' },
-    { align: 'bottom-left',   icon: 'south_west',          titleKey: 'snapBottomLeft' },
-    { align: 'bottom-center', icon: 'south',               titleKey: 'snapBottomCenter' },
-    { align: 'bottom-right',  icon: 'south_east',          titleKey: 'snapBottomRight' },
   ];
 
   /**

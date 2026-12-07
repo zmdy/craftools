@@ -1,22 +1,24 @@
 import { CropMarks } from './CropMarks.js';
 import { I18n } from '../settings/Translations.js';
+import { PropertyRenderer } from './PropertyRenderer.js';
+import type { Section } from '../types/PropertySchema.js';
+import './fields/index.js';
 
 I18n.addTranslations('guideLines', {
   'pt-br': {
     tabTitle: 'Linha de Grade',
     enable: 'Ativar linha de grade',
     exportable: 'Incluir na exportação',
-    exportableHint: 'Exporta as linhas no PDF, SVG, Imagem e Agenda',
     mode: 'Formato da grade',
-    modeBox: 'Linha única (retângulo)',
-    modeFour: '4 linhas (cruzadas)',
-    margins: 'Distância das bordas (mm)',
+    modeBox: 'Linha única',
+    modeFour: '4 linhas',
+    margins: 'Distância das bordas',
     top: 'Superior',
     bottom: 'Inferior',
     left: 'Esquerda',
     right: 'Direita',
     appearance: 'Estilo da linha',
-    width: 'Espessura (px)',
+    width: 'Espessura',
     style: 'Traço',
     styleSolid: 'Contínua',
     styleDashed: 'Tracejada',
@@ -27,17 +29,16 @@ I18n.addTranslations('guideLines', {
     tabTitle: 'Guide Lines',
     enable: 'Enable guide lines',
     exportable: 'Include on export',
-    exportableHint: 'Exports the lines to PDF, SVG, Image and Planner',
     mode: 'Grid shape',
-    modeBox: 'Single line (rectangle)',
-    modeFour: '4 lines (intersecting)',
-    margins: 'Edge offsets (mm)',
+    modeBox: 'Single line',
+    modeFour: '4 lines',
+    margins: 'Edge offsets',
     top: 'Top',
     bottom: 'Bottom',
     left: 'Left',
     right: 'Right',
     appearance: 'Line style',
-    width: 'Width (px)',
+    width: 'Width',
     style: 'Stroke',
     styleSolid: 'Solid',
     styleDashed: 'Dashed',
@@ -48,17 +49,16 @@ I18n.addTranslations('guideLines', {
     tabTitle: 'Línea de Guía',
     enable: 'Activar línea de guía',
     exportable: 'Incluir en exportación',
-    exportableHint: 'Exporta las líneas en PDF, SVG, Imagen y Agenda',
     mode: 'Formato de guía',
-    modeBox: 'Línea única (rectángulo)',
-    modeFour: '4 líneas (cruzadas)',
-    margins: 'Distancia de los bordes (mm)',
+    modeBox: 'Línea única',
+    modeFour: '4 líneas',
+    margins: 'Distancia de bordes',
     top: 'Superior',
     bottom: 'Inferior',
     left: 'Izquierda',
     right: 'Derecha',
     appearance: 'Estilo de línea',
-    width: 'Grosor (px)',
+    width: 'Grosor',
     style: 'Trazo',
     styleSolid: 'Continua',
     styleDashed: 'Discontinua',
@@ -69,9 +69,13 @@ I18n.addTranslations('guideLines', {
 
 export type GuideLinesMode = 'box' | 'four';
 export type GuideLineStyle = 'solid' | 'dashed' | 'dotted';
+/** Supports both legacy `v-h` (`top-left`) and native `content-align` `h-v` (`left-top`). */
 export type GuideAlign =
+  | 'left-top' | 'center-top' | 'right-top'
+  | 'left-center' | 'center-center' | 'right-center'
+  | 'left-bottom' | 'center-bottom' | 'right-bottom'
   | 'top-left' | 'top-center' | 'top-right'
-  | 'center-left' | 'center-center' | 'center-right'
+  | 'center-left' | 'center-right'
   | 'bottom-left' | 'bottom-center' | 'bottom-right';
 
 export interface PageGuideConfig {
@@ -92,11 +96,11 @@ export interface AlbumGuideState {
   guideAlign: GuideAlign;
 }
 
-export interface GuideSectionBindOptions {
-  panelRoot: HTMLElement;
+export interface GuideSectionMountOptions {
+  container: HTMLElement;
   getPages: () => HTMLElement[];
-  onChange?: (cfg: PageGuideConfig) => void;
-  idPrefix?: string;
+  includeAlbumControls?: boolean;
+  onChange?: (cfg: PageGuideConfig, albumState: AlbumGuideState) => void;
 }
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -116,21 +120,10 @@ const GUIDE_DATA_KEYS = [
   'pageGuideExportable',
 ] as const;
 
-const VALID_ALIGNS: readonly GuideAlign[] = [
-  'top-left', 'top-center', 'top-right',
-  'center-left', 'center-center', 'center-right',
-  'bottom-left', 'bottom-center', 'bottom-right',
-];
-
 function _num(raw: string | undefined, fallback: number, min: number, max: number): number {
   const n = Number(raw);
   if (!Number.isFinite(n)) return fallback;
   return Math.max(min, Math.min(max, n));
-}
-
-function _t(key: string, fallback: string): string {
-  const val = I18n.t(key);
-  return val && val !== key ? val : fallback;
 }
 
 function _escapeAttr(v: string): string {
@@ -151,11 +144,18 @@ function _strokeDashArray(style: GuideLineStyle, widthPx: number): string {
   return '';
 }
 
-function _splitAlign(align: GuideAlign): { v: 'start' | 'center' | 'end'; h: 'start' | 'center' | 'end' } {
-  const [vRaw, hRaw] = align.split('-') as ['top' | 'center' | 'bottom', 'left' | 'center' | 'right'];
-  const v = vRaw === 'top' ? 'start' : (vRaw === 'bottom' ? 'end' : 'center');
-  const h = hRaw === 'left' ? 'start' : (hRaw === 'right' ? 'end' : 'center');
-  return { v, h };
+function _parseAlignAxes(align: GuideAlign | string | undefined | null): {
+  h: 'left' | 'center' | 'right';
+  v: 'top' | 'center' | 'bottom';
+} {
+  const parts = String(align || 'center-center').split('-');
+  let h: 'left' | 'center' | 'right' = 'center';
+  let v: 'top' | 'center' | 'bottom' = 'center';
+  for (const part of parts) {
+    if (part === 'left' || part === 'right') h = part;
+    else if (part === 'top' || part === 'bottom') v = part;
+  }
+  return { h, v };
 }
 
 export class PageGuideLines {
@@ -183,16 +183,18 @@ export class PageGuideLines {
     };
   }
 
+  /** Normalizes any alignment value into native `content-align` `h-v` format. */
   static normalizeAlign(raw?: string | null): GuideAlign {
-    if (raw && (VALID_ALIGNS as readonly string[]).includes(raw)) {
-      return raw as GuideAlign;
-    }
-    return 'center-center';
+    const { h, v } = _parseAlignAxes(raw);
+    return `${h}-${v}` as GuideAlign;
   }
 
   static toCssAlign(align: GuideAlign): { justifyContent: 'start' | 'center' | 'end'; alignContent: 'start' | 'center' | 'end' } {
-    const { v, h } = _splitAlign(align);
-    return { justifyContent: h, alignContent: v };
+    const { h, v } = _parseAlignAxes(align);
+    return {
+      justifyContent: h === 'left' ? 'start' : (h === 'right' ? 'end' : 'center'),
+      alignContent: v === 'top' ? 'start' : (v === 'bottom' ? 'end' : 'center'),
+    };
   }
 
   static computeAlignedOffset(
@@ -202,11 +204,11 @@ export class PageGuideLines {
     contentH: number,
     align: GuideAlign,
   ): { dx: number; dy: number } {
-    const { v, h } = _splitAlign(align);
+    const { justifyContent, alignContent } = this.toCssAlign(align);
     const freeX = Math.max(0, containerW - contentW);
     const freeY = Math.max(0, containerH - contentH);
-    const dx = h === 'start' ? 0 : (h === 'end' ? freeX : freeX / 2);
-    const dy = v === 'start' ? 0 : (v === 'end' ? freeY : freeY / 2);
+    const dx = justifyContent === 'start' ? 0 : (justifyContent === 'end' ? freeX : freeX / 2);
+    const dy = alignContent === 'start' ? 0 : (alignContent === 'end' ? freeY : freeY / 2);
     return { dx, dy };
   }
 
@@ -236,11 +238,7 @@ export class PageGuideLines {
   static writeConfig(pageEl: HTMLElement, cfg: Partial<PageGuideConfig>): PageGuideConfig {
     const merged: PageGuideConfig = { ...this.readConfig(pageEl), ...cfg };
     const d = pageEl.dataset;
-    if (!merged.enabled) {
-      d.pageGuideEnabled = 'false';
-    } else {
-      d.pageGuideEnabled = 'true';
-    }
+    d.pageGuideEnabled = merged.enabled ? 'true' : 'false';
     d.pageGuideMode = merged.mode === 'four' ? 'four' : 'box';
     d.pageGuideTopMm = String(_num(String(merged.topMm), 10, 0, 200));
     d.pageGuideRightMm = String(_num(String(merged.rightMm), 10, 0, 200));
@@ -452,222 +450,171 @@ export class PageGuideLines {
     svgEl.appendChild(g);
   }
 
-  static renderSectionHtml(cfg: PageGuideConfig, idPrefix = 'ct-guide'): string {
-    const p = idPrefix;
-    const isFour = cfg.mode === 'four';
-    const colors = [
-      '#e11d48', '#111827', '#2563eb', '#16a34a',
-      '#d97706', '#7c3aed', '#0891b2', '#ffffff',
-    ];
+  /**
+   * Builds and mounts the Guide Lines fields inside `container` using the
+   * standard `PropertyRenderer` + `FieldRegistry` components (`toggle`,
+   * `pill-group`, `quad-number`, `divider`, `number`, `select`, `color`,
+   * `content-align`).
+   */
+  static mountSection(opts: GuideSectionMountOptions): void {
+    const pages = opts.getPages();
+    const firstPage = pages[0];
+    if (!firstPage || !opts.container) return;
 
-    const lblEnable = _t('guideLines.enable', 'Ativar linha de grade');
-    const lblExport = _t('guideLines.exportable', 'Incluir na exportação');
-    const lblExportHint = _t('guideLines.exportableHint', 'Exporta as linhas no PDF, SVG, Imagem e Agenda');
-    const lblMode = _t('guideLines.mode', 'Formato da grade');
-    const lblModeBox = _t('guideLines.modeBox', 'Linha única (retângulo)');
-    const lblModeFour = _t('guideLines.modeFour', '4 linhas (cruzadas)');
-    const lblMargins = _t('guideLines.margins', 'Distância das bordas (mm)');
-    const lblTop = _t('guideLines.top', 'Superior');
-    const lblBottom = _t('guideLines.bottom', 'Inferior');
-    const lblLeft = _t('guideLines.left', 'Esquerda');
-    const lblRight = _t('guideLines.right', 'Direita');
-    const lblAppearance = _t('guideLines.appearance', 'Estilo da linha');
-    const lblWidth = _t('guideLines.width', 'Espessura (px)');
-    const lblStyle = _t('guideLines.style', 'Traço');
-    const lblSolid = _t('guideLines.styleSolid', 'Contínua');
-    const lblDashed = _t('guideLines.styleDashed', 'Tracejada');
-    const lblDotted = _t('guideLines.styleDotted', 'Pontilhada');
-    const lblColor = _t('guideLines.color', 'Cor da linha');
+    const cfg = this.readConfig(firstPage);
+    const albumState = this.readAlbumGuideState(firstPage);
 
-    return `
-      <div class="ct-field ct-field--block">
-        <div class="craftools-toggle-row" style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-          <span class="craftools-label" style="margin:0;">${lblEnable}</span>
-          <label class="ct-toggle">
-            <input type="checkbox" id="${p}-enabled" ${cfg.enabled ? 'checked' : ''}>
-            <span class="ct-toggle-track"></span>
-          </label>
-        </div>
-      </div>
+    const fakeEl = document.createElement('div');
+    fakeEl.dataset.ctState = JSON.stringify({
+      ...cfg,
+      ...albumState,
+    });
 
-      <div id="${p}-body" style="display:${cfg.enabled ? 'block' : 'none'};">
-        <div class="ct-field ct-field--block">
-          <div class="craftools-toggle-row" style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-            <div>
-              <span class="craftools-label" style="margin:0;">${lblExport}</span>
-              <div class="ct-hint" style="margin-top:2px;">${lblExportHint}</div>
-            </div>
-            <label class="ct-toggle">
-              <input type="checkbox" id="${p}-exportable" ${cfg.exportable ? 'checked' : ''}>
-              <span class="ct-toggle-track"></span>
-            </label>
-          </div>
-        </div>
+    const isOff = (el: HTMLElement): boolean => !PropertyRenderer._readState(el).enabled;
+    const isAlignHidden = (el: HTMLElement): boolean => {
+      const s = PropertyRenderer._readState(el);
+      return !s.enabled || !s.adaptToGuides;
+    };
 
-        <div class="ct-field ct-field--block">
-          <label class="craftools-label">${lblMode}</label>
-          <div class="ct-seg" style="display:grid;grid-template-columns:1fr 1fr;gap:4px;">
-            <button type="button" class="ct-seg-btn ${!isFour ? 'active' : ''}" data-guide-mode="box" style="font-size:11px;padding:6px 4px;">
-              <span class="material-icons" style="font-size:14px;vertical-align:middle;">crop_square</span>
-              <span>${lblModeBox}</span>
-            </button>
-            <button type="button" class="ct-seg-btn ${isFour ? 'active' : ''}" data-guide-mode="four" style="font-size:11px;padding:6px 4px;">
-              <span class="material-icons" style="font-size:14px;vertical-align:middle;">grid_on</span>
-              <span>${lblModeFour}</span>
-            </button>
-          </div>
-        </div>
+    const section: Section = {
+      section: 'Guide Lines',
+      i18nKey: 'guideLines.tabTitle',
+      fields: [
+        { type: 'toggle', key: 'enabled', label: 'Ativar linha de grade', i18nKey: 'guideLines.enable' },
+        { type: 'toggle', key: 'exportable', label: 'Incluir na exportação', i18nKey: 'guideLines.exportable', hidden: isOff },
+        {
+          type: 'pill-group',
+          key: 'mode',
+          label: 'Formato da grade',
+          i18nKey: 'guideLines.mode',
+          direction: 'horizontal',
+          hidden: isOff,
+          options: [
+            { value: 'box',  label: 'Linha única', i18nKey: 'guideLines.modeBox',  icon: 'crop_square' },
+            { value: 'four', label: '4 linhas',    i18nKey: 'guideLines.modeFour', icon: 'grid_on' },
+          ],
+        },
+        {
+          type: 'quad-number',
+          key: 'topMm',
+          watchKeys: ['topMm', 'rightMm', 'bottomMm', 'leftMm'],
+          keys: ['topMm', 'rightMm', 'bottomMm', 'leftMm'],
+          label: 'Distância das bordas',
+          i18nKey: 'guideLines.margins',
+          labels: ['Superior', 'Direita', 'Inferior', 'Esquerda'],
+          i18nKeys: ['guideLines.top', 'guideLines.right', 'guideLines.bottom', 'guideLines.left'],
+          min: 0,
+          max: 200,
+          step: 0.5,
+          unit: 'mm',
+          hidden: isOff,
+        },
+        {
+          type: 'divider',
+          key: 'guide-div-style',
+          label: 'Estilo da linha',
+          i18nKey: 'guideLines.appearance',
+          icon: 'tune',
+          hidden: isOff,
+        },
+        {
+          type: 'number',
+          key: 'lineWidth',
+          label: 'Espessura',
+          i18nKey: 'guideLines.width',
+          min: 0.25,
+          max: 12,
+          step: 0.25,
+          unit: 'px',
+          hidden: isOff,
+        },
+        {
+          type: 'select',
+          key: 'lineStyle',
+          label: 'Traço',
+          i18nKey: 'guideLines.style',
+          hidden: isOff,
+          options: [
+            { value: 'solid',  label: 'Contínua',   i18nKey: 'guideLines.styleSolid' },
+            { value: 'dashed', label: 'Tracejada',  i18nKey: 'guideLines.styleDashed' },
+            { value: 'dotted', label: 'Pontilhada', i18nKey: 'guideLines.styleDotted' },
+          ],
+        },
+        {
+          type: 'color',
+          key: 'lineColor',
+          label: 'Cor da linha',
+          i18nKey: 'guideLines.color',
+          hidden: isOff,
+        },
+        ...(opts.includeAlbumControls
+          ? ([
+              {
+                type: 'divider',
+                key: 'guide-div-album',
+                label: 'Adaptação dos slots',
+                i18nKey: 'albumTool.guideAdaptSection',
+                icon: 'dashboard_customize',
+                hidden: isOff,
+              },
+              {
+                type: 'toggle',
+                key: 'adaptToGuides',
+                label: 'Adaptar slots às linhas de grade',
+                i18nKey: 'albumTool.guideAdaptSlots',
+                hidden: isOff,
+              },
+              {
+                type: 'content-align',
+                key: 'guideAlign',
+                label: 'Alinhamento dos slots',
+                i18nKey: 'albumTool.guideAlignLabel',
+                hidden: isAlignHidden,
+              },
+            ] as Section['fields'])
+          : []),
+      ],
+    };
 
-        <div class="ct-field ct-field--block">
-          <label class="craftools-label">${lblMargins}</label>
-          <div class="ct-field-grid4" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;">
-            <div>
-              <label class="ct-hint" for="${p}-top">${lblTop}</label>
-              <input type="number" id="${p}-top" class="craftools-input" min="0" max="200" step="0.5" value="${cfg.topMm}">
-            </div>
-            <div>
-              <label class="ct-hint" for="${p}-right">${lblRight}</label>
-              <input type="number" id="${p}-right" class="craftools-input" min="0" max="200" step="0.5" value="${cfg.rightMm}">
-            </div>
-            <div>
-              <label class="ct-hint" for="${p}-bottom">${lblBottom}</label>
-              <input type="number" id="${p}-bottom" class="craftools-input" min="0" max="200" step="0.5" value="${cfg.bottomMm}">
-            </div>
-            <div>
-              <label class="ct-hint" for="${p}-left">${lblLeft}</label>
-              <input type="number" id="${p}-left" class="craftools-input" min="0" max="200" step="0.5" value="${cfg.leftMm}">
-            </div>
-          </div>
-        </div>
+    const handleChange = (key: string, value: unknown): void => {
+      const state = PropertyRenderer._readState(fakeEl);
+      state[key] = value;
+      fakeEl.dataset.ctState = JSON.stringify(state);
 
-        <div class="ct-field ct-field--block">
-          <label class="craftools-label">${lblAppearance}</label>
-          <div class="ct-field-grid2">
-            <div>
-              <label class="ct-hint" for="${p}-width">${lblWidth}</label>
-              <input type="number" id="${p}-width" class="craftools-input" min="0.25" max="12" step="0.25" value="${cfg.lineWidth}">
-            </div>
-            <div>
-              <label class="ct-hint" for="${p}-style">${lblStyle}</label>
-              <select id="${p}-style" class="craftools-select">
-                <option value="solid" ${cfg.lineStyle === 'solid' ? 'selected' : ''}>${lblSolid}</option>
-                <option value="dashed" ${cfg.lineStyle === 'dashed' ? 'selected' : ''}>${lblDashed}</option>
-                <option value="dotted" ${cfg.lineStyle === 'dotted' ? 'selected' : ''}>${lblDotted}</option>
-              </select>
-            </div>
-          </div>
-        </div>
-
-        <div class="ct-field ct-field--block">
-          <label class="craftools-label">${lblColor}</label>
-          <div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap;">
-            ${colors.map(c => `
-              <button type="button"
-                class="ct-guide-color-swatch ${cfg.lineColor.toLowerCase() === c ? 'active' : ''}"
-                data-guide-color="${c}"
-                title="${c}"
-                style="width:20px;height:20px;border-radius:4px;background:${c};border:${c === '#ffffff' ? '1px solid #cbd5e1' : '1px solid rgba(0,0,0,0.18)'};cursor:pointer;outline:${cfg.lineColor.toLowerCase() === c ? '2px solid #ff6b00' : 'none'};outline-offset:1px;">
-              </button>
-            `).join('')}
-            <input type="color" id="${p}-color" value="${_escapeAttr(cfg.lineColor)}"
-              style="width:26px;height:22px;padding:0;border:1px solid #cbd5e1;border-radius:4px;background:transparent;cursor:pointer;">
-          </div>
-        </div>
-      </div>
-    `;
-  }
-
-  static bindSectionEvents(opts: GuideSectionBindOptions): void {
-    const p = opts.idPrefix || 'ct-guide';
-    const root = opts.panelRoot;
-
-    const chkEnabled = root.querySelector<HTMLInputElement>(`#${p}-enabled`);
-    const bodyEl = root.querySelector<HTMLElement>(`#${p}-body`);
-    const chkExport = root.querySelector<HTMLInputElement>(`#${p}-exportable`);
-    const modeBtns = root.querySelectorAll<HTMLButtonElement>(`[data-guide-mode]`);
-    const inpTop = root.querySelector<HTMLInputElement>(`#${p}-top`);
-    const inpRight = root.querySelector<HTMLInputElement>(`#${p}-right`);
-    const inpBottom = root.querySelector<HTMLInputElement>(`#${p}-bottom`);
-    const inpLeft = root.querySelector<HTMLInputElement>(`#${p}-left`);
-    const inpWidth = root.querySelector<HTMLInputElement>(`#${p}-width`);
-    const selStyle = root.querySelector<HTMLSelectElement>(`#${p}-style`);
-    const inpColor = root.querySelector<HTMLInputElement>(`#${p}-color`);
-    const swatches = root.querySelectorAll<HTMLButtonElement>(`[data-guide-color]`);
-
-    if (!chkEnabled) return;
-
-    const readFromUI = (base: PageGuideConfig): PageGuideConfig => {
-      const activeModeBtn = root.querySelector<HTMLButtonElement>(`[data-guide-mode].active`);
-      const mode: GuideLinesMode = activeModeBtn?.dataset.guideMode === 'four' ? 'four' : 'box';
-      const styleRaw = selStyle?.value;
-      const lineStyle: GuideLineStyle =
-        styleRaw === 'solid' || styleRaw === 'dotted' ? styleRaw : 'dashed';
-
-      return {
-        enabled: !!chkEnabled.checked,
-        exportable: chkExport ? !!chkExport.checked : base.exportable,
-        mode,
-        topMm: _num(inpTop?.value, base.topMm, 0, 200),
-        rightMm: _num(inpRight?.value, base.rightMm, 0, 200),
-        bottomMm: _num(inpBottom?.value, base.bottomMm, 0, 200),
-        leftMm: _num(inpLeft?.value, base.leftMm, 0, 200),
-        lineWidth: _num(inpWidth?.value, base.lineWidth, 0.25, 12),
-        lineStyle,
-        lineColor: inpColor?.value || base.lineColor,
+      const targetPages = opts.getPages();
+      const nextCfg: Partial<PageGuideConfig> = {
+        enabled: Boolean(state.enabled),
+        exportable: state.exportable !== false,
+        mode: state.mode === 'four' ? 'four' : 'box',
+        topMm: _num(String(state.topMm), 10, 0, 200),
+        rightMm: _num(String(state.rightMm), 10, 0, 200),
+        bottomMm: _num(String(state.bottomMm), 10, 0, 200),
+        leftMm: _num(String(state.leftMm), 10, 0, 200),
+        lineWidth: _num(String(state.lineWidth), 1, 0.25, 12),
+        lineStyle:
+          state.lineStyle === 'solid' || state.lineStyle === 'dotted' ? state.lineStyle : 'dashed',
+        lineColor: String(state.lineColor || '#e11d48'),
       };
-    };
+      const nextAlbum: Partial<AlbumGuideState> = {
+        adaptToGuides: state.adaptToGuides !== false,
+        guideAlign: this.normalizeAlign(String(state.guideAlign || 'center-center')),
+      };
 
-    const syncSwatches = (color: string): void => {
-      const low = color.toLowerCase();
-      swatches.forEach(sw => {
-        const match = (sw.dataset.guideColor || '').toLowerCase() === low;
-        sw.classList.toggle('active', match);
-        sw.style.outline = match ? '2px solid #ff6b00' : 'none';
-      });
-    };
-
-    const commit = (): void => {
-      const pages = opts.getPages();
-      if (!pages.length) return;
-      const nextCfg = readFromUI(this.readConfig(pages[0]));
-      if (bodyEl) bodyEl.style.display = nextCfg.enabled ? 'block' : 'none';
-      for (const page of pages) {
+      for (const page of targetPages) {
         this.writeConfig(page, nextCfg);
+        if (opts.includeAlbumControls) {
+          this.writeAlbumGuideState(page, nextAlbum);
+        }
         this.renderLiveOverlay(page);
       }
-      opts.onChange?.(nextCfg);
+
+      PropertyRenderer.renderSectionFields(opts.container, section, fakeEl, handleChange);
+      if (targetPages[0]) {
+        opts.onChange?.(this.readConfig(targetPages[0]), this.readAlbumGuideState(targetPages[0]));
+      }
     };
 
-    chkEnabled.addEventListener('change', commit);
-    chkExport?.addEventListener('change', commit);
-
-    modeBtns.forEach(btn => {
-      btn.addEventListener('click', () => {
-        modeBtns.forEach(b => b.classList.toggle('active', b === btn));
-        commit();
-      });
-    });
-
-    [inpTop, inpRight, inpBottom, inpLeft, inpWidth].forEach(inp => {
-      inp?.addEventListener('input', commit);
-      inp?.addEventListener('change', commit);
-    });
-
-    selStyle?.addEventListener('change', commit);
-
-    inpColor?.addEventListener('input', () => {
-      syncSwatches(inpColor.value);
-      commit();
-    });
-
-    swatches.forEach(sw => {
-      sw.addEventListener('click', () => {
-        const c = sw.dataset.guideColor;
-        if (!c) return;
-        if (inpColor) inpColor.value = c;
-        syncSwatches(c);
-        commit();
-      });
-    });
+    opts.container.innerHTML = '';
+    PropertyRenderer.renderSectionFields(opts.container, section, fakeEl, handleChange);
   }
 }

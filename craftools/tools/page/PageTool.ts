@@ -479,7 +479,6 @@ export class PageTool {
           // this has no separate underlying element -- it's a pure
           // page-property tab, config read/written straight off `pageEl`.
           const htmlCropMarks = PageTool._renderCropMarksTabHtml(CropMarks.readConfig(pageEl));
-          const htmlGuideLines = PageGuideLines.renderSectionHtml(PageGuideLines.readConfig(pageEl), 'page-guide');
 
           // "Criar kits de postagem" -- not a page property but an action:
           // clones this page into other social formats (PostKitBuilder.ts).
@@ -491,7 +490,7 @@ export class PageTool {
               PanelUI.accordion('page-fundo',      'palette',     I18n.t('pageTool.background')   || 'Background',      htmlBackground) +
               PanelUI.accordion('page-papel',      'description', I18n.t('pageTool.customPaperTab') || 'Custom Paper',  htmlPaper) +
               PanelUI.accordion('page-cropmarks',  'content_cut', I18n.t('pageTool.cropMarksTab') || 'Crop Marks',      htmlCropMarks) +
-              PanelUI.accordion('page-guidelines', 'grid_on',     I18n.t('pageTool.guideLinesTab') || 'Guide Lines',    htmlGuideLines) +
+              PanelUI.accordion('page-guidelines', 'grid_on',     I18n.t('pageTool.guideLinesTab') || 'Guide Lines',    '') +
               PanelUI.accordion('page-kits',       'dynamic_feed', I18n.t('pageTool.kitsTab')       || 'Create post kits', htmlKits) +
               PanelUI.accordion('page-acoes',      'warning',     I18n.t('pageTool.actions')       || 'Actions',         htmlActions);
           });
@@ -511,11 +510,13 @@ export class PageTool {
           PanelUI.bindAccordions(panelBody);
           PageTool._bindPaperTab(panelBody, editor, pageEl);
           PageTool._bindCropMarksTab(panelBody, pageEl);
-          PageGuideLines.bindSectionEvents({
-            panelRoot: panelBody,
-            getPages: () => [pageEl],
-            idPrefix: 'page-guide',
-          });
+          const guideContent = panelBody.querySelector<HTMLElement>('[data-accordion-id="page-guidelines"] .ct-accordion-content');
+          if (guideContent) {
+            PageGuideLines.mountSection({
+              container: guideContent,
+              getPages: () => [pageEl],
+            });
+          }
           PageTool._bindKitsTab(panelBody, editor, pageEl);
         }
 

@@ -69,9 +69,9 @@ I18n.addTranslations('albumTool', {
         cropMarksBleedHint: "A sangria afasta as marcas ainda mais da borda da grade, dentro da margem já existente entre a grade e a página. Diferente da sangria da página, ela não aumenta o tamanho do arquivo exportado -- só funciona se houver espaço suficiente entre a grade e a borda da página.",
 
         guideLinesTab: "Linha de Grade",
+        guideAdaptSection: "Adaptação dos slots",
         guideAdaptSlots: "Adaptar slots às linhas de grade",
-        guideAdaptHint: "Usa a área definida pelas linhas de grade como margem dos slots. Se desativado, os slots seguem a margem padrão do layout.",
-        guideAlignLabel: "Alinhamento dos slots na área"
+        guideAlignLabel: "Alinhamento dos slots"
     },
     "en": {
         panelTitle: "Album Generator",
@@ -141,9 +141,9 @@ I18n.addTranslations('albumTool', {
         cropMarksBleedHint: "Bleed pushes the marks further from the grid's edge, within the margin already existing between the grid and the page. Unlike page-level bleed, it doesn't enlarge the exported file -- it only works if there's enough room between the grid and the page edge.",
 
         guideLinesTab: "Guide Lines",
+        guideAdaptSection: "Slot adaptation",
         guideAdaptSlots: "Adapt slots to guide lines",
-        guideAdaptHint: "Uses the guide-line rectangle as slot margins. When disabled, slots follow the template's default margins.",
-        guideAlignLabel: "Slot alignment inside area"
+        guideAlignLabel: "Slot alignment"
     },
     "es": {
         panelTitle: "Generador de Álbum",
@@ -213,8 +213,8 @@ I18n.addTranslations('albumTool', {
         cropMarksBleedHint: "El sangrado aleja las marcas aún más del borde de la cuadrícula, dentro del margen que ya existe entre la cuadrícula y la página. A diferencia del sangrado de página, no aumenta el tamaño del archivo exportado -- solo funciona si hay espacio suficiente entre la cuadrícula y el borde de la página.",
 
         guideLinesTab: "Línea de Guía",
+        guideAdaptSection: "Adaptación de espacios",
         guideAdaptSlots: "Adaptar espacios a las líneas de guía",
-        guideAdaptHint: "Usa el rectángulo de las líneas de guía como margen de los espacios. Si está desactivado, los espacios siguen el margen del diseño.",
-        guideAlignLabel: "Alineación de espacios en el área"
+        guideAlignLabel: "Alineación de espacios"
     }
 });
