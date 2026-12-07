@@ -9,6 +9,7 @@ import { Notify }       from './Notify.js';
 import { I18n }         from '../settings/Translations.js';
 import { SYSTEM_FONTS } from './FontList.js';
 import { CropMarks }    from './CropMarks.js';
+import { PageGuideLines } from './PageGuideLines.js';
 import './PdfExport_Translations.js';
 
 /** Always loaded regardless of what the document actually uses -- CalendarRenderer.ts,
@@ -385,6 +386,7 @@ ${pageRules}
     // run before `clone.innerHTML` is captured. No-op if this page has no
     // `.craftools-grid-container` or the feature is off.
     CropMarks.applyGridMarksToClone(pageEl, clone, size.width, size.height);
+    PageGuideLines.applyToClone(pageEl, clone, size.width, size.height);
 
     const inner = clone.innerHTML;
 

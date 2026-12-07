@@ -62,6 +62,7 @@ import { withEmojiFallback } from './EmojiFont.js';
 import HtmlToSvg              from '@tooooools/html-to-svg';
 import html2canvas            from 'html2canvas';
 import { ExportNormalizer }   from './ExportNormalizer.js';
+import { PageGuideLines }     from './PageGuideLines.js';
 import './AgendaSvgExport_Translations.js';
 
 import dmSansRegularUrl         from '../../assets/fonts/DMSans-Regular.woff?url';
@@ -217,6 +218,7 @@ export class AgendaSvgExport {
       stage.appendChild(clone);
 
       await this._preprocessForSvgExport(clone);
+      PageGuideLines.stripFromContainer(clone);
       const clippedBorders = this._extractClippedBorders(clone);
 
       const svg = await renderer.render(
@@ -239,6 +241,7 @@ export class AgendaSvgExport {
       const trimHpx = CropMarks.cssLengthToPx(size.height);
       if (trimWpx && trimHpx) {
         CropMarks.appendGridMarksSvgOverlay(svg, pageEl, trimWpx, trimHpx);
+        PageGuideLines.appendSvgOverlay(svg, pageEl, trimWpx, trimHpx);
       }
 
       return svg;
@@ -316,6 +319,7 @@ export class AgendaSvgExport {
         // Fix rendering issues for emoji, icon, image, album and emoji-kitchen
         // tools before handing the DOM to html-to-svg (see _preprocessForSvgExport).
         await this._preprocessForSvgExport(el);
+        PageGuideLines.stripFromContainer(el);
 
         // Neutralize (not remove -- see its own doc comment) borders that
         // would otherwise get clipped away by html-to-svg's own rendering
@@ -335,6 +339,11 @@ export class AgendaSvgExport {
           );
           this._drawBorderOverlays(svg, clippedBorders);
           this._applyCropMarksToSvg(svg, el, size);
+          const trimWpx = CropMarks.cssLengthToPx(size.width);
+          const trimHpx = CropMarks.cssLengthToPx(size.height);
+          if (trimWpx && trimHpx) {
+            PageGuideLines.appendSvgOverlay(svg, el, trimWpx, trimHpx);
+          }
           if (merge) {
             rendered.push(svg);
           } else {

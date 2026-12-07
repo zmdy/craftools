@@ -2,6 +2,7 @@ import { Notify }           from './Notify.js';
 import { I18n }             from '../settings/Translations.js';
 import { PdfExport }        from './PdfExport.js';
 import { CropMarks }        from './CropMarks.js';
+import { PageGuideLines }   from './PageGuideLines.js';
 import { VariableEngine, type VariableBinding, type ResolveContext, type ApiCache } from './VariableEngine.js';
 import { QrCode }           from './QrCode.js';
 import { BarcodeGenerator } from './BarcodeGenerator.js';
@@ -221,6 +222,7 @@ export class AgendaExport {
       // appends an overlay <svg> directly onto `clone`'s own DOM. No-op if
       // this page has no `.craftools-grid-container` or the feature is off.
       CropMarks.applyGridMarksToClone(page, clone, size.width, size.height);
+      PageGuideLines.applyToClone(page, clone, size.width, size.height);
 
       // Crop marks / bleed -- see CropMarks.ts's doc comment for the model.
       // Config is read off `page` (the ORIGINAL, un-cloned template page),

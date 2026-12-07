@@ -7,6 +7,7 @@ import { I18n }   from '../settings/Translations.js';
 import './ImageExport_Translations.js';
 import { ExportNormalizer } from './ExportNormalizer.js';
 import { CropMarks } from './CropMarks.js';
+import { PageGuideLines } from './PageGuideLines.js';
 // Vendored via npm (previously loaded on first use from a cdnjs CDN <script>
 // injected at runtime, see _loadHtml2Canvas() below pre-migration) -- Vite
 // bundles it into dist/assets/*.js on build, so PNG/JPG export no longer
@@ -84,6 +85,7 @@ export class ImageExport {
                   // this page has no `.craftools-grid-container` or the
                   // feature is off.
                   CropMarks.applyGridMarksToClone(origPage, pageClone, pageClone.style.width, pageClone.style.height);
+                  PageGuideLines.applyToClone(origPage, pageClone, pageClone.style.width, pageClone.style.height);
 
                   // Crop marks / bleed -- see CropMarks.ts's doc comment.
                   // Re-wraps the (already normalized) page markup in a

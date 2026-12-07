@@ -66,7 +66,12 @@ I18n.addTranslations('albumTool', {
         cropMarksTab: "Marcas de Corte",
         cropMarksEnable: "Ativar marcas de corte",
         cropMarksNoGridHint: "Configure aqui antes de gerar o álbum -- as marcas aparecerão automaticamente assim que a grade de fotos for criada.",
-        cropMarksBleedHint: "A sangria afasta as marcas ainda mais da borda da grade, dentro da margem já existente entre a grade e a página. Diferente da sangria da página, ela não aumenta o tamanho do arquivo exportado -- só funciona se houver espaço suficiente entre a grade e a borda da página."
+        cropMarksBleedHint: "A sangria afasta as marcas ainda mais da borda da grade, dentro da margem já existente entre a grade e a página. Diferente da sangria da página, ela não aumenta o tamanho do arquivo exportado -- só funciona se houver espaço suficiente entre a grade e a borda da página.",
+
+        guideLinesTab: "Linha de Grade",
+        guideAdaptSlots: "Adaptar slots às linhas de grade",
+        guideAdaptHint: "Usa a área definida pelas linhas de grade como margem dos slots. Se desativado, os slots seguem a margem padrão do layout.",
+        guideAlignLabel: "Alinhamento dos slots na área"
     },
     "en": {
         panelTitle: "Album Generator",
@@ -133,7 +138,12 @@ I18n.addTranslations('albumTool', {
         cropMarksTab: "Crop Marks",
         cropMarksEnable: "Enable crop marks",
         cropMarksNoGridHint: "Set this up before generating the album -- marks will appear automatically once the photo grid is created.",
-        cropMarksBleedHint: "Bleed pushes the marks further from the grid's edge, within the margin already existing between the grid and the page. Unlike page-level bleed, it doesn't enlarge the exported file -- it only works if there's enough room between the grid and the page edge."
+        cropMarksBleedHint: "Bleed pushes the marks further from the grid's edge, within the margin already existing between the grid and the page. Unlike page-level bleed, it doesn't enlarge the exported file -- it only works if there's enough room between the grid and the page edge.",
+
+        guideLinesTab: "Guide Lines",
+        guideAdaptSlots: "Adapt slots to guide lines",
+        guideAdaptHint: "Uses the guide-line rectangle as slot margins. When disabled, slots follow the template's default margins.",
+        guideAlignLabel: "Slot alignment inside area"
     },
     "es": {
         panelTitle: "Generador de Álbum",
@@ -200,6 +210,11 @@ I18n.addTranslations('albumTool', {
         cropMarksTab: "Marcas de Corte",
         cropMarksEnable: "Activar marcas de corte",
         cropMarksNoGridHint: "Configure esto antes de generar el álbum -- las marcas aparecerán automáticamente en cuanto se cree la cuadrícula de fotos.",
-        cropMarksBleedHint: "El sangrado aleja las marcas aún más del borde de la cuadrícula, dentro del margen que ya existe entre la cuadrícula y la página. A diferencia del sangrado de página, no aumenta el tamaño del archivo exportado -- solo funciona si hay espacio suficiente entre la cuadrícula y el borde de la página."
+        cropMarksBleedHint: "El sangrado aleja las marcas aún más del borde de la cuadrícula, dentro del margen que ya existe entre la cuadrícula y la página. A diferencia del sangrado de página, no aumenta el tamaño del archivo exportado -- solo funciona si hay espacio suficiente entre la cuadrícula y el borde de la página.",
+
+        guideLinesTab: "Línea de Guía",
+        guideAdaptSlots: "Adaptar espacios a las líneas de guía",
+        guideAdaptHint: "Usa el rectángulo de las líneas de guía como margen de los espacios. Si está desactivado, los espacios siguen el margen del diseño.",
+        guideAlignLabel: "Alineación de espacios en el área"
     }
 });

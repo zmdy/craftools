@@ -10,6 +10,7 @@ import type { GridTemplate, GridTemplateSlot } from './GridSizes.js';
 import Sortable from 'sortablejs';
 import { CellPanel } from '../tools/album/CellPanel.js';
 import { CropMarks } from './CropMarks.js';
+import { PageGuideLines, type GuideAlign } from './PageGuideLines.js';
 
 export interface PageSizeDef {
   size: string;
@@ -19,6 +20,15 @@ export interface PageSizeDef {
 export interface CricutLayoutOptions {
   enabled: boolean;
   bleedMm?: number;
+}
+
+export interface GuideLayoutOptions {
+  enabled: boolean;
+  topMm: number;
+  rightMm: number;
+  bottomMm: number;
+  leftMm: number;
+  align: GuideAlign;
 }
 
 export interface GridSlotCoord {
@@ -42,6 +52,7 @@ export class Craftools_LayoutGrid {
   public pageSize:  PageSizeDef;
   public template:  GridTemplate;
   public cricutOptions?: CricutLayoutOptions;
+  public guideOptions?: GuideLayoutOptions;
 
   constructor(
     editor: HTMLElement,
@@ -49,12 +60,14 @@ export class Craftools_LayoutGrid {
     pageSize: PageSizeDef,
     template: GridTemplate,
     cricutOptions?: CricutLayoutOptions,
+    guideOptions?: GuideLayoutOptions,
   ) {
       this.editor = editor;
       this.startPage = startPage;
       this.pageSize = pageSize;
       this.template = template;
       this.cricutOptions = cricutOptions;
+      this.guideOptions = guideOptions;
   }
 
   /** Computes grid margins, cols/rows, and valid slots. When `cricutOptions.enabled`
@@ -68,6 +81,7 @@ export class Craftools_LayoutGrid {
     unit: string,
     template: GridTemplate,
     cricutOptions?: CricutLayoutOptions,
+    guideOptions?: GuideLayoutOptions,
   ): {
     mT: number; mR: number; mB: number; mL: number;
     availableW: number; availableH: number;
@@ -79,6 +93,13 @@ export class Craftools_LayoutGrid {
     const margins = template.pageMargin.split(" ").map(v => parseFloat(v));
     let [mT, mR, mB, mL] = margins;
     let cricutCornerExcl = 0;
+
+    if (guideOptions?.enabled) {
+      mT = CropMarks.mmToUnit(guideOptions.topMm, unit);
+      mR = CropMarks.mmToUnit(guideOptions.rightMm, unit);
+      mB = CropMarks.mmToUnit(guideOptions.bottomMm, unit);
+      mL = CropMarks.mmToUnit(guideOptions.leftMm, unit);
+    }
 
     if (cricutOptions?.enabled) {
       const bleedU = CropMarks.mmToUnit(cricutOptions.bleedMm ?? 0, unit);
@@ -103,9 +124,14 @@ export class Craftools_LayoutGrid {
 
     if (cricutOptions?.enabled && template.type !== 'promo_kit' && cellW > 0 && cellH > 0) {
       const isStrip = !!(template.cellLines || template.cellColumns);
-      const cricutPlacements = Craftools_LayoutGrid._solveCricutPlacements(
+      let cricutPlacements = Craftools_LayoutGrid._solveCricutPlacements(
         docW, docH, mT, mR, mB, mL, cricutCornerExcl, cellW, cellH, gap, !isStrip,
       );
+      if (guideOptions?.enabled && cricutPlacements.length > 0) {
+        cricutPlacements = Craftools_LayoutGrid._alignCricutPlacements(
+          cricutPlacements, availableW, availableH, docW, docH, mL, mT, cricutCornerExcl, guideOptions.align,
+        );
+      }
       const validCoords = cricutPlacements.map((_, idx) => ({ row: 0, col: idx }));
       return { mT, mR, mB, mL, availableW, availableH, cols, rows, validCoords, cricutPlacements, cricutCornerExcl };
     }
@@ -218,6 +244,58 @@ export class Craftools_LayoutGrid {
     return best;
   }
 
+  private static _alignCricutPlacements(
+    placements: CricutSlotPlacement[],
+    availableW: number,
+    availableH: number,
+    docW: number,
+    docH: number,
+    mL: number,
+    mT: number,
+    cornerExcl: number,
+    align: GuideAlign,
+  ): CricutSlotPlacement[] {
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    for (const p of placements) {
+      if (p.x < minX) minX = p.x;
+      if (p.y < minY) minY = p.y;
+      if (p.x + p.width > maxX) maxX = p.x + p.width;
+      if (p.y + p.height > maxY) maxY = p.y + p.height;
+    }
+    const contentW = maxX - minX;
+    const contentH = maxY - minY;
+    const { dx, dy } = PageGuideLines.computeAlignedOffset(availableW, availableH, contentW, contentH, align);
+    const shiftX = dx - minX;
+    const shiftY = dy - minY;
+
+    const fitsSafely = (sx: number, sy: number): boolean => {
+      for (const p of placements) {
+        const nx = p.x + sx;
+        const ny = p.y + sy;
+        if (nx < -1e-4 || ny < -1e-4 || nx + p.width > availableW + 1e-4 || ny + p.height > availableH + 1e-4) {
+          return false;
+        }
+        if (cornerExcl > 0 && CropMarks.rectIntersectsCricutCorner(mL + nx, mT + ny, p.width, p.height, docW, docH, cornerExcl)) {
+          return false;
+        }
+      }
+      return true;
+    };
+
+    let applyX = 0;
+    let applyY = 0;
+    if (fitsSafely(shiftX, shiftY)) {
+      applyX = shiftX;
+      applyY = shiftY;
+    } else if (fitsSafely(shiftX, 0)) {
+      applyX = shiftX;
+    } else if (fitsSafely(0, shiftY)) {
+      applyY = shiftY;
+    }
+    if (Math.abs(applyX) < 1e-4 && Math.abs(applyY) < 1e-4) return placements;
+    return placements.map(p => ({ ...p, x: p.x + applyX, y: p.y + applyY }));
+  }
+
   private static _rotatedSlotTemplate(template: GridTemplate): GridTemplate {
     const parts = String(template.cellPadding || '0').split(' ');
     const pT = parts[0] ?? '0';
@@ -274,7 +352,7 @@ export class Craftools_LayoutGrid {
           validCoords,
           cricutPlacements,
           cricutCornerExcl,
-      } = Craftools_LayoutGrid.computeGridSlots(docW, docH, unit, this.template, this.cricutOptions);
+      } = Craftools_LayoutGrid.computeGridSlots(docW, docH, unit, this.template, this.cricutOptions, this.guideOptions);
 
       const cellW = this.template.cellWidth || 0;
       const cellH = this.template.cellHeight || 0;
@@ -303,11 +381,16 @@ export class Craftools_LayoutGrid {
 
       const photostripGroup = `photostrip-group-${Date.now()}`;
 
+      const startGuideCfg = PageGuideLines.readConfig(this.startPage);
+      const startAlbumGuideState = PageGuideLines.readAlbumGuideState(this.startPage);
+
       for (let i = 0; i < items.length; i += perPage) {
           if (i > 0) {
               const { PageTool } = await import('../tools/page/PageTool.js');
               PageTool.addNewPage(this.editor);
               currentPage = pagesWrapper.querySelector('.craftools-page:last-child') as HTMLElement;
+              PageGuideLines.writeConfig(currentPage, startGuideCfg);
+              PageGuideLines.writeAlbumGuideState(currentPage, startAlbumGuideState);
           }
 
           currentPage.innerHTML = '';
@@ -323,6 +406,8 @@ export class Craftools_LayoutGrid {
           grid.dataset['borderColor'] = preservedBorderColor;
           grid.dataset['borderMode']  = preservedBorderMode;
           grid.dataset['gridSource']  = 'album';
+          grid.dataset['defaultPageMargin'] = this.template.pageMargin;
+          grid.dataset['gridUnit'] = unit;
 
           if (isPromo) {
               grid.style.cssText = `
@@ -378,6 +463,9 @@ export class Craftools_LayoutGrid {
                   });
               }
           } else {
+              const cssAlign = this.guideOptions?.enabled
+                ? PageGuideLines.toCssAlign(this.guideOptions.align)
+                : { justifyContent: 'start' as const, alignContent: 'start' as const };
               grid.style.cssText = `
                   position: absolute;
                   top: ${mT}${unit};
@@ -388,7 +476,8 @@ export class Craftools_LayoutGrid {
                   grid-template-columns: repeat(${cols}, ${cellW}${unit});
                   grid-auto-rows: ${cellH}${unit};
                   gap: ${gap}${unit};
-                  align-content: start;
+                  justify-content: ${cssAlign.justifyContent};
+                  align-content: ${cssAlign.alignContent};
                   box-sizing: border-box;
               `;
               currentPage.appendChild(grid);
@@ -421,6 +510,7 @@ export class Craftools_LayoutGrid {
             preservedBorderColor,
             preservedBorderMode,
           );
+          PageGuideLines.renderLiveOverlay(currentPage);
       }
   }
 
@@ -516,6 +606,53 @@ export class Craftools_LayoutGrid {
           currentX += b.blockW + gap;
           shelfH = Math.max(shelfH, b.blockH);
       });
+
+      if (this.guideOptions?.enabled && blocks.length > 0) {
+          let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+          blocks.forEach(b => {
+              if (b.x < minX) minX = b.x;
+              if (b.y < minY) minY = b.y;
+              if (b.x + b.blockW > maxX) maxX = b.x + b.blockW;
+              if (b.y + b.blockH > maxY) maxY = b.y + b.blockH;
+          });
+          const { dx, dy } = PageGuideLines.computeAlignedOffset(
+            availableW,
+            _availableH,
+            maxX - minX,
+            maxY - minY,
+            this.guideOptions.align,
+          );
+          const shiftX = dx - minX;
+          const shiftY = dy - minY;
+          const canShift = (sx: number, sy: number): boolean => {
+              if (!cricutCtx || cricutCtx.cricutCornerExcl <= 0) return true;
+              const { docW, docH, mL, mT, cricutCornerExcl } = cricutCtx;
+              return blocks.every(b => !CropMarks.rectIntersectsCricutCorner(
+                mL + b.x + sx,
+                mT + b.y + sy,
+                b.blockW,
+                b.blockH,
+                docW,
+                docH,
+                cricutCornerExcl,
+              ));
+          };
+          let ax = 0, ay = 0;
+          if (canShift(shiftX, shiftY)) {
+              ax = shiftX;
+              ay = shiftY;
+          } else if (canShift(shiftX, 0)) {
+              ax = shiftX;
+          } else if (canShift(0, shiftY)) {
+              ay = shiftY;
+          }
+          if (Math.abs(ax) > 1e-4 || Math.abs(ay) > 1e-4) {
+              blocks.forEach(b => {
+                  b.x += ax;
+                  b.y += ay;
+              });
+          }
+      }
 
       let localItemIdx = 0;
       const pageItems = items.slice(startIdx, startIdx + perPage);
@@ -1043,5 +1180,69 @@ export class Craftools_LayoutGrid {
       editor.querySelectorAll<HTMLElement>('.craftools-grid-container').forEach(grid => {
           Craftools_LayoutGrid.applyGridBorders(grid, width, style, color, mode);
       });
+  }
+
+  /** Live-updates existing album grids (margins, CSS alignment, and total border box)
+   *  when PageGuideLines settings or album alignment options change. */
+  static updateGuideLayoutOnPages(pages: HTMLElement[]): void {
+      for (const page of pages) {
+          const guideOpts = PageGuideLines.toLayoutOptions(page);
+          const albumCm = CropMarks.readAlbumConfig(page);
+          const pageCm = CropMarks.readConfig(page);
+          const cricutEnabled = (albumCm.enabled && albumCm.style === 'cricut')
+            || (pageCm.enabled && pageCm.style === 'cricut');
+          const cricutBleedMm = (albumCm.enabled && albumCm.style === 'cricut')
+            ? albumCm.bleedMm
+            : pageCm.bleedMm;
+
+          page.querySelectorAll<HTMLElement>(':scope > .craftools-grid-container').forEach(grid => {
+              const unit = grid.dataset['gridUnit'] || 'px';
+              const rawDefaultMargin = grid.dataset['defaultPageMargin'];
+              let mT = 0, mR = 0, mB = 0, mL = 0;
+
+              if (guideOpts.enabled) {
+                  mT = CropMarks.mmToUnit(guideOpts.topMm, unit);
+                  mR = CropMarks.mmToUnit(guideOpts.rightMm, unit);
+                  mB = CropMarks.mmToUnit(guideOpts.bottomMm, unit);
+                  mL = CropMarks.mmToUnit(guideOpts.leftMm, unit);
+              } else if (rawDefaultMargin) {
+                  const parts = rawDefaultMargin.split(' ').map(v => parseFloat(v) || 0);
+                  mT = parts[0] ?? 0;
+                  mR = parts[1] ?? mT;
+                  mB = parts[2] ?? mT;
+                  mL = parts[3] ?? mR;
+              }
+
+              if (cricutEnabled) {
+                  const bleedU = CropMarks.mmToUnit(cricutBleedMm ?? 0, unit);
+                  const sideMin = CropMarks.ptToUnit(CropMarks.CRICUT_SIDE_MARGIN_PT, unit) + bleedU;
+                  mT = Math.max(mT, sideMin);
+                  mR = Math.max(mR, sideMin);
+                  mB = Math.max(mB, sideMin);
+                  mL = Math.max(mL, sideMin);
+              }
+
+              if (guideOpts.enabled || rawDefaultMargin) {
+                  grid.style.top = `${mT}${unit}`;
+                  grid.style.right = `${mR}${unit}`;
+                  grid.style.bottom = `${mB}${unit}`;
+                  grid.style.left = `${mL}${unit}`;
+              }
+
+              if (grid.style.display === 'grid') {
+                  const cssAlign = guideOpts.enabled
+                    ? PageGuideLines.toCssAlign(guideOpts.align)
+                    : { justifyContent: 'start', alignContent: 'start' };
+                  grid.style.justifyContent = cssAlign.justifyContent;
+                  grid.style.alignContent = cssAlign.alignContent;
+              }
+
+              const bw = grid.dataset['borderWidth'] ?? '1';
+              const bs = grid.dataset['borderStyle'] ?? 'dashed';
+              const bc = grid.dataset['borderColor'] ?? '#cccccc';
+              const bm = Craftools_LayoutGrid.parseBorderMode(grid.dataset['borderMode']);
+              Craftools_LayoutGrid.applyGridBorders(grid, bw, bs, bc, bm);
+          });
+      }
   }
 }

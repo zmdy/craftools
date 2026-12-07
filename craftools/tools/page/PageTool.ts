@@ -6,6 +6,7 @@ import { PaperTool, PAPER_TYPES, PAPER_SIZES, THEMES, PaperThemes, type PaperMet
 import { PropertyRenderer } from '../../utils/PropertyRenderer.js';
 import { MobileToolbar } from '../../utils/MobileToolbar.js';
 import { CropMarks, type CropMarksConfig, type CropMarksStyle } from '../../utils/CropMarks.js';
+import { PageGuideLines } from '../../utils/PageGuideLines.js';
 import { PostKitBuilder } from '../../utils/PostKitBuilder.js';
 import './PageTool_Translations.js';
 
@@ -64,6 +65,7 @@ export class PageTool {
     // listeners below this is cheap and idempotent, so it deliberately
     // sits OUTSIDE the `_craftoolsEventsAttached` guard.
     CropMarks.renderLiveOverlay(pageEl);
+    PageGuideLines.renderLiveOverlay(pageEl);
 
     const p = pageEl as HTMLElement & { _craftoolsEventsAttached?: boolean };
     if (p._craftoolsEventsAttached) return;
@@ -477,6 +479,7 @@ export class PageTool {
           // this has no separate underlying element -- it's a pure
           // page-property tab, config read/written straight off `pageEl`.
           const htmlCropMarks = PageTool._renderCropMarksTabHtml(CropMarks.readConfig(pageEl));
+          const htmlGuideLines = PageGuideLines.renderSectionHtml(PageGuideLines.readConfig(pageEl), 'page-guide');
 
           // "Criar kits de postagem" -- not a page property but an action:
           // clones this page into other social formats (PostKitBuilder.ts).
@@ -488,6 +491,7 @@ export class PageTool {
               PanelUI.accordion('page-fundo',      'palette',     I18n.t('pageTool.background')   || 'Background',      htmlBackground) +
               PanelUI.accordion('page-papel',      'description', I18n.t('pageTool.customPaperTab') || 'Custom Paper',  htmlPaper) +
               PanelUI.accordion('page-cropmarks',  'content_cut', I18n.t('pageTool.cropMarksTab') || 'Crop Marks',      htmlCropMarks) +
+              PanelUI.accordion('page-guidelines', 'grid_on',     I18n.t('pageTool.guideLinesTab') || 'Guide Lines',    htmlGuideLines) +
               PanelUI.accordion('page-kits',       'dynamic_feed', I18n.t('pageTool.kitsTab')       || 'Create post kits', htmlKits) +
               PanelUI.accordion('page-acoes',      'warning',     I18n.t('pageTool.actions')       || 'Actions',         htmlActions);
           });
@@ -507,6 +511,11 @@ export class PageTool {
           PanelUI.bindAccordions(panelBody);
           PageTool._bindPaperTab(panelBody, editor, pageEl);
           PageTool._bindCropMarksTab(panelBody, pageEl);
+          PageGuideLines.bindSectionEvents({
+            panelRoot: panelBody,
+            getPages: () => [pageEl],
+            idPrefix: 'page-guide',
+          });
           PageTool._bindKitsTab(panelBody, editor, pageEl);
         }
 
@@ -529,6 +538,7 @@ export class PageTool {
               pageEl.style.width     = parts[0] + activeUnit;
               pageEl.style.minHeight = parts[1] + activeUnit;
               CropMarks.renderLiveOverlay(pageEl);
+              PageGuideLines.renderLiveOverlay(pageEl);
             }
           });
         });
@@ -543,6 +553,7 @@ export class PageTool {
           pageEl.style.minHeight = h + activeUnit;
           // Crop-marks/bleed live preview geometry depends on trim size.
           CropMarks.renderLiveOverlay(pageEl);
+          PageGuideLines.renderLiveOverlay(pageEl);
         };
 
         (document.getElementById('dim-w') as HTMLInputElement).addEventListener('input', applyDims);
@@ -1108,6 +1119,7 @@ export class PageTool {
       enableChk.onchange = () => {
         CropMarks.writeConfig(pageEl, { enabled: enableChk.checked });
         CropMarks.renderLiveOverlay(pageEl);
+    PageGuideLines.renderLiveOverlay(pageEl);
         rerender();
       };
     }
@@ -1117,6 +1129,7 @@ export class PageTool {
         const style = (btn.getAttribute('data-style') as CropMarksStyle) || 'standard';
         CropMarks.writeConfig(pageEl, { style });
         CropMarks.renderLiveOverlay(pageEl);
+    PageGuideLines.renderLiveOverlay(pageEl);
         rerender();
       });
     });
@@ -1127,6 +1140,7 @@ export class PageTool {
         const count = countAttr === '8' ? 8 : countAttr === '6' ? 6 : 4;
         CropMarks.writeConfig(pageEl, { count });
         CropMarks.renderLiveOverlay(pageEl);
+    PageGuideLines.renderLiveOverlay(pageEl);
         wrap.querySelectorAll<HTMLButtonElement>('.cropmarks-count-btn').forEach(b => {
           const active = b === btn;
           b.style.background = active ? 'var(--accent, #3b82f6)' : '';
@@ -1139,6 +1153,7 @@ export class PageTool {
       const bleedMm = parseFloat((e.target as HTMLInputElement).value) || 0;
       CropMarks.writeConfig(pageEl, { bleedMm });
       CropMarks.renderLiveOverlay(pageEl);
+    PageGuideLines.renderLiveOverlay(pageEl);
     });
 
     // Standard toggle track/thumb animation for this tab's own ct-fi checkbox.
