@@ -146,6 +146,13 @@ export class Craftools_LayoutGrid {
     return { mT, mR, mB, mL, availableW, availableH, cols, rows, validCoords, cricutCornerExcl };
   }
 
+  private static _cricutCache = new Map<string, CricutSlotPlacement[]>();
+
+  /** Solves Cricut safe-area packing (respecting side margins and 4 notched
+   *  L-bracket corners). First runs fast row-by-row DP; when individual 90°
+   *  slot rotation is allowed (`allowRotate && w !== h`), also runs a fast
+   *  2D anchor beam-search that can mix upright and 90°-rotated slots anywhere
+   *  within the same row/band or across corners to maximize slots per sheet. */
   private static _solveCricutPlacements(
     docW: number,
     docH: number,
@@ -159,6 +166,17 @@ export class Craftools_LayoutGrid {
     gap: number,
     allowRotate: boolean,
   ): CricutSlotPlacement[] {
+    const cacheKey = [
+      docW.toFixed(3), docH.toFixed(3),
+      mT.toFixed(3), mR.toFixed(3), mB.toFixed(3), mL.toFixed(3),
+      cornerExcl.toFixed(3), w.toFixed(3), h.toFixed(3), gap.toFixed(3),
+      allowRotate ? '1' : '0',
+    ].join('|');
+    const cachedResult = Craftools_LayoutGrid._cricutCache.get(cacheKey);
+    if (cachedResult) {
+      return cachedResult.map(p => ({ ...p }));
+    }
+
     const eps = 1e-4;
     const maxY = docH - mB + eps;
 
@@ -227,6 +245,15 @@ export class Craftools_LayoutGrid {
       if (uniformRot.length > best.length) best = uniformRot;
       const mixed = runDp(2);
       if (mixed.length > best.length) best = mixed;
+
+      // Also solve with unconstrained per-slot 2D anchor search so upright and
+      // 90°-rotated slots can coexist anywhere inside the safe polygon.
+      const free2D = Craftools_LayoutGrid._solveCricut2DFree(
+        docW, docH, mT, mR, mB, mL, cornerExcl, w, h, gap,
+      );
+      if (free2D.length > best.length) {
+        best = free2D;
+      }
     }
 
     if (best.length === 0) {
@@ -241,7 +268,173 @@ export class Craftools_LayoutGrid {
         rotated: false,
       }];
     }
+
+    if (Craftools_LayoutGrid._cricutCache.size > 200) {
+      Craftools_LayoutGrid._cricutCache.clear();
+    }
+    Craftools_LayoutGrid._cricutCache.set(cacheKey, best.map(p => ({ ...p })));
     return best;
+  }
+
+  /** Per-slot 2D anchor beam-search packer allowing independent 90° slot rotation
+   *  within rows, columns, and around Cricut's 4 notched L-bracket corners. */
+  private static _solveCricut2DFree(
+    docW: number,
+    docH: number,
+    mT: number,
+    mR: number,
+    mB: number,
+    mL: number,
+    cornerExcl: number,
+    w: number,
+    h: number,
+    gap: number,
+  ): CricutSlotPlacement[] {
+    const eps = 1e-4;
+    const maxX = docW - mR + eps;
+    const maxY = docH - mB + eps;
+
+    const isSafe = (x: number, y: number, rw: number, rh: number): boolean => {
+      if (x < mL - eps || y < mT - eps || x + rw > maxX || y + rh > maxY) return false;
+      return cornerExcl <= 0 || !CropMarks.rectIntersectsCricutCorner(x, y, rw, rh, docW, docH, cornerExcl);
+    };
+
+    const overlaps = (a: CricutSlotPlacement, x: number, y: number, rw: number, rh: number): boolean => (
+      a.x < x + rw + gap - eps && a.x + a.width + gap > x + eps &&
+      a.y < y + rh + gap - eps && a.y + a.height + gap > y + eps
+    );
+
+    const usableArea = Math.max(0, (docW - mL - mR) * (docH - mT - mB));
+    const estMax = w * h > 0 ? Math.floor(usableArea / (w * h)) : 0;
+    if (estMax <= 0) return [];
+
+    const beamWidth = estMax <= 16 ? 24 : (estMax <= 28 ? 10 : (estMax <= 40 ? 5 : 3));
+    const orients: Array<[number, number, boolean]> = [[w, h, false], [h, w, true]];
+    const xsInit = cornerExcl > mL + eps ? [mL, cornerExcl] : [mL];
+    const ysInit = cornerExcl > mT + eps ? [mT, cornerExcl] : [mT];
+
+    const nextCandidates = (placed: CricutSlotPlacement[]): CricutSlotPlacement[] => {
+      const xSet = new Set<number>(xsInit);
+      const ySet = new Set<number>(ysInit);
+      for (const p of placed) {
+        xSet.add(p.x + p.width + gap);
+        ySet.add(p.y + p.height + gap);
+      }
+      const xs = [...xSet].sort((a, b) => a - b);
+      const ys = [...ySet].sort((a, b) => a - b);
+
+      const picked: CricutSlotPlacement[] = [];
+      const seen = new Set<string>();
+      const pushUnique = (cand: CricutSlotPlacement): void => {
+        const key = `${Math.round(cand.x * 100)},${Math.round(cand.y * 100)},${cand.rotated ? 1 : 0}`;
+        if (!seen.has(key)) {
+          seen.add(key);
+          picked.push(cand);
+        }
+      };
+
+      // Top-down band sweep
+      let firstRowY = Infinity;
+      for (const y of ys) {
+        if (y > firstRowY + eps) break;
+        for (const x of xs) {
+          for (const [rw, rh, rotated] of orients) {
+            if (!isSafe(x, y, rw, rh)) continue;
+            if (placed.every(q => !overlaps(q, x, y, rw, rh))) {
+              if (firstRowY === Infinity) firstRowY = y;
+              pushUnique({ x, y, width: rw, height: rh, rotated });
+            }
+          }
+        }
+      }
+
+      // Left-right column sweep
+      let firstColX = Infinity;
+      for (const x of xs) {
+        if (x > firstColX + eps) break;
+        for (const y of ys) {
+          for (const [rw, rh, rotated] of orients) {
+            if (!isSafe(x, y, rw, rh)) continue;
+            if (placed.every(q => !overlaps(q, x, y, rw, rh))) {
+              if (firstColX === Infinity) firstColX = x;
+              pushUnique({ x, y, width: rw, height: rh, rotated });
+            }
+          }
+        }
+      }
+
+      return picked;
+    };
+
+    let beam: CricutSlotPlacement[][] = [[]];
+    let bestSheet: CricutSlotPlacement[] = [];
+
+    for (let step = 0; step < estMax + 2; step++) {
+      const nextMap = new Map<string, CricutSlotPlacement[]>();
+      for (const state of beam) {
+        const cands = nextCandidates(state);
+        for (const cand of cands) {
+          const ns = state.concat(cand);
+          if (ns.length > bestSheet.length) bestSheet = ns;
+          const sig = ns
+            .map(p => `${Math.round(p.x * 10)},${Math.round(p.y * 10)},${p.rotated ? 1 : 0}`)
+            .sort()
+            .join('|');
+          if (!nextMap.has(sig)) nextMap.set(sig, ns);
+        }
+      }
+      if (nextMap.size === 0) break;
+      const ranked = [...nextMap.values()];
+      ranked.sort((a, b) => {
+        let maxYA = 0, maxYB = 0, scoreA = 0, scoreB = 0;
+        for (const p of a) {
+          if (p.y + p.height > maxYA) maxYA = p.y + p.height;
+          scoreA += p.y + 0.25 * p.x;
+        }
+        for (const p of b) {
+          if (p.y + p.height > maxYB) maxYB = p.y + p.height;
+          scoreB += p.y + 0.25 * p.x;
+        }
+        return (maxYA - maxYB) * 0.3 + (scoreA - scoreB);
+      });
+      beam = ranked.slice(0, beamWidth);
+    }
+
+    if (bestSheet.length === 0) return [];
+
+    // Center the packed group symmetrically inside the safe box if corners allow
+    let minX = Infinity, minY = Infinity, maxR = -Infinity, maxB = -Infinity;
+    for (const p of bestSheet) {
+      if (p.x < minX) minX = p.x;
+      if (p.y < minY) minY = p.y;
+      if (p.x + p.width > maxR) maxR = p.x + p.width;
+      if (p.y + p.height > maxB) maxB = p.y + p.height;
+    }
+    const cxShift = Math.max(0, ((docW - mL - mR) - (maxR - minX)) / 2 + mL - minX);
+    const cyShift = Math.max(0, ((docH - mT - mB) - (maxB - minY)) / 2 + mT - minY);
+    const allSafeAfterShift = (sx: number, sy: number): boolean =>
+      bestSheet.every(p => isSafe(p.x + sx, p.y + sy, p.width, p.height));
+
+    let shiftX = 0;
+    let shiftY = 0;
+    if (allSafeAfterShift(cxShift, cyShift)) {
+      shiftX = cxShift;
+      shiftY = cyShift;
+    } else if (allSafeAfterShift(cxShift, 0)) {
+      shiftX = cxShift;
+    } else if (allSafeAfterShift(0, cyShift)) {
+      shiftY = cyShift;
+    }
+
+    return bestSheet
+      .map(p => ({
+        x: p.x + shiftX - mL,
+        y: p.y + shiftY - mT,
+        width: p.width,
+        height: p.height,
+        rotated: p.rotated,
+      }))
+      .sort((a, b) => a.y - b.y || a.x - b.x);
   }
 
   private static _alignCricutPlacements(
