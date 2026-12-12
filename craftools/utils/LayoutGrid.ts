@@ -245,15 +245,16 @@ export class Craftools_LayoutGrid {
       if (uniformRot.length > best.length) best = uniformRot;
       const mixed = runDp(2);
       if (mixed.length > best.length) best = mixed;
+    }
 
-      // Also solve with unconstrained per-slot 2D anchor search so upright and
-      // 90°-rotated slots can coexist anywhere inside the safe polygon.
-      const free2D = Craftools_LayoutGrid._solveCricut2DFree(
-        docW, docH, mT, mR, mB, mL, cornerExcl, w, h, gap,
-      );
-      if (free2D.length > best.length) {
-        best = free2D;
-      }
+    // Also run per-slot 2D anchor search (handles staggered placements around
+    // Cricut L-brackets even for squares like 70x70 or fixed-orientation slots,
+    // plus per-slot 0°/90° mixing when allowRotate is true).
+    const free2D = Craftools_LayoutGrid._solveCricut2DFree(
+      docW, docH, mT, mR, mB, mL, cornerExcl, w, h, gap, allowRotate && Math.abs(w - h) > eps,
+    );
+    if (free2D.length > best.length) {
+      best = free2D;
     }
 
     if (best.length === 0) {
@@ -289,6 +290,7 @@ export class Craftools_LayoutGrid {
     w: number,
     h: number,
     gap: number,
+    canRotate: boolean,
   ): CricutSlotPlacement[] {
     const eps = 1e-4;
     const maxX = docW - mR + eps;
@@ -309,7 +311,9 @@ export class Craftools_LayoutGrid {
     if (estMax <= 0) return [];
 
     const beamWidth = estMax <= 16 ? 24 : (estMax <= 28 ? 10 : (estMax <= 40 ? 5 : 3));
-    const orients: Array<[number, number, boolean]> = [[w, h, false], [h, w, true]];
+    const orients: Array<[number, number, boolean]> = canRotate
+      ? [[w, h, false], [h, w, true]]
+      : [[w, h, false]];
     const xsInit = cornerExcl > mL + eps ? [mL, cornerExcl] : [mL];
     const ysInit = cornerExcl > mT + eps ? [mT, cornerExcl] : [mT];
 
