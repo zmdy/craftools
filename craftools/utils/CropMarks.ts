@@ -73,13 +73,19 @@ export class CropMarks {
   static readonly LEN = 18;
 
   // ── Cricut Print Then Cut exact fiducial constants (in points, 72 pt = 1 in) ──
+  // Registration L-brackets match Cricut's printed `upLeftArrow`/`upRight`/`downLeft`/`downRight`
+  // paths, while the safe cuttable area matches Design Space (v7.29+):
+  //   - A4 (210×297 mm) -> 183 × 269.8 mm (~13.5 mm side margin)
+  //   - Letter (215.9×279.4 mm) -> 189 × 252.5 mm (~13.5 mm side margin)
+  //   - 2-step notched L-bracket corner zone: 22.8 mm mid-step, 46.5 mm outer arm span.
   static readonly CRICUT_EDGE_PT = 36;           // 0.5 in (12.7 mm) from paper edge
   static readonly CRICUT_THICKNESS_PT = 4.25197; // ~1.5 mm L-bracket stroke thickness
   static readonly CRICUT_ARM_PT = 72;            // 1.0 in (25.4 mm) L-bracket outer arm length
-  static readonly CRICUT_INNER_SAFE_PT = 18;     // 0.25 in (6.35 mm) inner fiducial to safe zone
-  static readonly CRICUT_OUTER_SAFE_PT = 22.25197; // 18 + 4.25197
-  static readonly CRICUT_SIDE_MARGIN_PT = 58.25197; // 36 + 22.25197 (~20.55 mm)
-  static readonly CRICUT_CORNER_EXCLUSION_PT = 126; // 36 + 72 + 18 (44.45 mm)
+  static readonly CRICUT_INNER_SAFE_PT = 24.37795; // ~8.6 mm sensor clearance inside L-bracket stroke
+  static readonly CRICUT_OUTER_SAFE_PT = 28.62992; // 1.5 mm stroke + 8.6 mm clearance
+  static readonly CRICUT_SIDE_MARGIN_PT = 38.26772; // 13.5 mm (~0.5315 in) outer printable/cuttable side margin
+  static readonly CRICUT_CORNER_MID_PT = 64.62992;  // 22.8 mm (~0.898 in) L-bracket arm inner step margin
+  static readonly CRICUT_CORNER_EXCLUSION_PT = 131.81102; // 46.5 mm (~1.831 in) L-bracket corner arm span
 
   // ── Config read/write ────────────────────────────────────────────────────
 
@@ -312,11 +318,13 @@ export class CropMarks {
     return { lines: [], circles: [], rects, polygons };
   }
 
-  /** Builds the SVG path `d` for Cricut's exact notched safe-zone outline
-   *  (sides inset by 58.25197 pt + bleed, 4 corners notched by 126 pt + bleed). */
+  /** Builds the SVG path `d` for Cricut Design Space's 2-step notched safe-zone outline
+   *  (outer sides inset by 13.5 mm + bleed, 4 L-bracket corners notched with
+   *   22.8 mm mid-step and 46.5 mm arm span + bleed). */
   static buildCricutSafeZonePath(trimW: number, trimH: number, bleedMm = 0): string {
     const bleedPx = CropMarks.mmToPx(bleedMm);
     const side = CropMarks.ptToPx(CropMarks.CRICUT_SIDE_MARGIN_PT) + bleedPx;
+    const mid = CropMarks.ptToPx(CropMarks.CRICUT_CORNER_MID_PT) + bleedPx;
     const corner = CropMarks.ptToPx(CropMarks.CRICUT_CORNER_EXCLUSION_PT) + bleedPx;
 
     if (trimW <= corner * 2 || trimH <= corner * 2) {
@@ -326,23 +334,33 @@ export class CropMarks {
     return [
       `M ${corner},${side}`,
       `L ${trimW - corner},${side}`,
-      `L ${trimW - corner},${corner}`,
+      `L ${trimW - corner},${mid}`,
+      `L ${trimW - mid},${mid}`,
+      `L ${trimW - mid},${corner}`,
       `L ${trimW - side},${corner}`,
       `L ${trimW - side},${trimH - corner}`,
-      `L ${trimW - corner},${trimH - corner}`,
+      `L ${trimW - mid},${trimH - corner}`,
+      `L ${trimW - mid},${trimH - mid}`,
+      `L ${trimW - corner},${trimH - mid}`,
       `L ${trimW - corner},${trimH - side}`,
       `L ${corner},${trimH - side}`,
-      `L ${corner},${trimH - corner}`,
+      `L ${corner},${trimH - mid}`,
+      `L ${mid},${trimH - mid}`,
+      `L ${mid},${trimH - corner}`,
       `L ${side},${trimH - corner}`,
       `L ${side},${corner}`,
-      `L ${corner},${corner}`,
+      `L ${mid},${corner}`,
+      `L ${mid},${mid}`,
+      `L ${corner},${mid}`,
       'Z',
     ].join(' ');
   }
 
   /** Returns true if a rect `(x, y, w, h)` (in any unit) overlaps any of the
-   *  4 Cricut corner L-bracket exclusion squares of size `cornerExcl` from the
-   *  paper's 4 corners (`docW x docH`). */
+   *  4 Cricut L-shaped corner exclusion zones in a sheet of size `(docW x docH)`.
+   *  Each corner excludes `[0..cornerExcl] x [0..cornerMid]` and
+   *  `[0..cornerMid] x [0..cornerExcl]` (leaving `[cornerMid..cornerExcl]` open).
+   *  `cornerMid` defaults to `cornerExcl` for legacy square-notch callers. */
   static rectIntersectsCricutCorner(
     x: number,
     y: number,
@@ -351,15 +369,25 @@ export class CropMarks {
     docW: number,
     docH: number,
     cornerExcl: number,
+    cornerMid = cornerExcl,
   ): boolean {
     const eps = 1e-4;
     const x2 = x + w;
     const y2 = y + h;
-    const inLeft   = x  < cornerExcl - eps;
-    const inRight  = x2 > docW - cornerExcl + eps;
-    const inTop    = y  < cornerExcl - eps;
-    const inBottom = y2 > docH - cornerExcl + eps;
-    return (inLeft && inTop) || (inRight && inTop) || (inLeft && inBottom) || (inRight && inBottom);
+    const inLeftSpan   = x  < cornerExcl - eps;
+    const inLeftMid    = x  < cornerMid  - eps;
+    const inRightSpan  = x2 > docW - cornerExcl + eps;
+    const inRightMid   = x2 > docW - cornerMid  + eps;
+    const inTopSpan    = y  < cornerExcl - eps;
+    const inTopMid     = y  < cornerMid  - eps;
+    const inBottomSpan = y2 > docH - cornerExcl + eps;
+    const inBottomMid  = y2 > docH - cornerMid  + eps;
+    return (
+      (inLeftSpan  && inTopMid)    || (inLeftMid  && inTopSpan)    ||
+      (inRightSpan && inTopMid)    || (inRightMid && inTopSpan)    ||
+      (inLeftSpan  && inBottomMid) || (inLeftMid  && inBottomSpan) ||
+      (inRightSpan && inBottomMid) || (inRightMid && inBottomSpan)
+    );
   }
 
   /** Helper to serialize `geo.rects` as SVG `<rect>` elements. */

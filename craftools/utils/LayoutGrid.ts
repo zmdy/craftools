@@ -89,10 +89,12 @@ export class Craftools_LayoutGrid {
     validCoords: GridSlotCoord[];
     cricutPlacements?: CricutSlotPlacement[];
     cricutCornerExcl: number;
+    cricutCornerMid: number;
   } {
     const margins = template.pageMargin.split(" ").map(v => parseFloat(v));
     let [mT, mR, mB, mL] = margins;
     let cricutCornerExcl = 0;
+    let cricutCornerMid = 0;
 
     if (guideOptions?.enabled) {
       mT = CropMarks.mmToUnit(guideOptions.topMm, unit);
@@ -105,6 +107,7 @@ export class Craftools_LayoutGrid {
       const bleedU = CropMarks.mmToUnit(cricutOptions.bleedMm ?? 0, unit);
       const sideMin = CropMarks.ptToUnit(CropMarks.CRICUT_SIDE_MARGIN_PT, unit) + bleedU;
       cricutCornerExcl = CropMarks.ptToUnit(CropMarks.CRICUT_CORNER_EXCLUSION_PT, unit) + bleedU;
+      cricutCornerMid  = CropMarks.ptToUnit(CropMarks.CRICUT_CORNER_MID_PT, unit) + bleedU;
       mT = Math.max(mT, sideMin);
       mR = Math.max(mR, sideMin);
       mB = Math.max(mB, sideMin);
@@ -125,15 +128,15 @@ export class Craftools_LayoutGrid {
     if (cricutOptions?.enabled && template.type !== 'promo_kit' && cellW > 0 && cellH > 0) {
       const isStrip = !!(template.cellLines || template.cellColumns);
       let cricutPlacements = Craftools_LayoutGrid._solveCricutPlacements(
-        docW, docH, mT, mR, mB, mL, cricutCornerExcl, cellW, cellH, gap, !isStrip,
+        docW, docH, mT, mR, mB, mL, cricutCornerExcl, cellW, cellH, gap, !isStrip, cricutCornerMid,
       );
       if (guideOptions?.enabled && cricutPlacements.length > 0) {
         cricutPlacements = Craftools_LayoutGrid._alignCricutPlacements(
-          cricutPlacements, availableW, availableH, docW, docH, mL, mT, cricutCornerExcl, guideOptions.align,
+          cricutPlacements, availableW, availableH, docW, docH, mL, mT, cricutCornerExcl, guideOptions.align, cricutCornerMid,
         );
       }
       const validCoords = cricutPlacements.map((_, idx) => ({ row: 0, col: idx }));
-      return { mT, mR, mB, mL, availableW, availableH, cols, rows, validCoords, cricutPlacements, cricutCornerExcl };
+      return { mT, mR, mB, mL, availableW, availableH, cols, rows, validCoords, cricutPlacements, cricutCornerExcl, cricutCornerMid };
     }
 
     const validCoords: GridSlotCoord[] = [];
@@ -143,7 +146,7 @@ export class Craftools_LayoutGrid {
       }
     }
 
-    return { mT, mR, mB, mL, availableW, availableH, cols, rows, validCoords, cricutCornerExcl };
+    return { mT, mR, mB, mL, availableW, availableH, cols, rows, validCoords, cricutCornerExcl, cricutCornerMid };
   }
 
   private static _cricutCache = new Map<string, CricutSlotPlacement[]>();
@@ -165,11 +168,12 @@ export class Craftools_LayoutGrid {
     h: number,
     gap: number,
     allowRotate: boolean,
+    cornerMid = cornerExcl,
   ): CricutSlotPlacement[] {
     const cacheKey = [
       docW.toFixed(3), docH.toFixed(3),
       mT.toFixed(3), mR.toFixed(3), mB.toFixed(3), mL.toFixed(3),
-      cornerExcl.toFixed(3), w.toFixed(3), h.toFixed(3), gap.toFixed(3),
+      cornerExcl.toFixed(3), cornerMid.toFixed(3), w.toFixed(3), h.toFixed(3), gap.toFixed(3),
       allowRotate ? '1' : '0',
     ].join('|');
     const cachedResult = Craftools_LayoutGrid._cricutCache.get(cacheKey);
@@ -190,9 +194,11 @@ export class Craftools_LayoutGrid {
         let best: CricutSlotPlacement[] = [];
         const tryOrient = (rw: number, rh: number, rotated: boolean): void => {
           if (y + rh > maxY) return;
-          const inNotch = (y < cornerExcl - eps) || (y + rh > docH - cornerExcl + eps);
-          const rowMinX = inNotch ? Math.max(mL, cornerExcl) : mL;
-          const rowMaxX = inNotch ? Math.min(docW - mR, docW - cornerExcl) : (docW - mR);
+          const inMidNotch = (y < cornerMid - eps) || (y + rh > docH - cornerMid + eps);
+          const inSpanNotch = (y < cornerExcl - eps) || (y + rh > docH - cornerExcl + eps);
+          const sideInset = inMidNotch ? cornerExcl : (inSpanNotch ? cornerMid : 0);
+          const rowMinX = Math.max(mL, sideInset);
+          const rowMaxX = Math.min(docW - mR, docW - sideInset);
           const availW = rowMaxX - rowMinX;
           const n = availW + gap >= rw ? Math.floor((availW + gap) / (rw + gap)) : 0;
           if (n <= 0) return;
@@ -224,7 +230,13 @@ export class Craftools_LayoutGrid {
           if (Math.abs(w - h) > eps) tryOrient(h, w, true);
         }
 
-        // Also try jumping past the top corner L-brackets to unlock full width
+        // Also try stepping past the 2-step corner notch thresholds to unlock wider rows
+        if (y < cornerMid - eps) {
+          const skipMid = dp(cornerMid);
+          if (skipMid.length > best.length) {
+            best = skipMid;
+          }
+        }
         if (y < cornerExcl - eps) {
           const skipTop = dp(cornerExcl);
           if (skipTop.length > best.length) {
@@ -251,7 +263,7 @@ export class Craftools_LayoutGrid {
     // Cricut L-brackets even for squares like 70x70 or fixed-orientation slots,
     // plus per-slot 0°/90° mixing when allowRotate is true).
     const free2D = Craftools_LayoutGrid._solveCricut2DFree(
-      docW, docH, mT, mR, mB, mL, cornerExcl, w, h, gap, allowRotate && Math.abs(w - h) > eps,
+      docW, docH, mT, mR, mB, mL, cornerExcl, w, h, gap, allowRotate && Math.abs(w - h) > eps, cornerMid,
     );
     if (free2D.length > best.length) {
       best = free2D;
@@ -291,6 +303,7 @@ export class Craftools_LayoutGrid {
     h: number,
     gap: number,
     canRotate: boolean,
+    cornerMid = cornerExcl,
   ): CricutSlotPlacement[] {
     const eps = 1e-4;
     const maxX = docW - mR + eps;
@@ -298,7 +311,7 @@ export class Craftools_LayoutGrid {
 
     const isSafe = (x: number, y: number, rw: number, rh: number): boolean => {
       if (x < mL - eps || y < mT - eps || x + rw > maxX || y + rh > maxY) return false;
-      return cornerExcl <= 0 || !CropMarks.rectIntersectsCricutCorner(x, y, rw, rh, docW, docH, cornerExcl);
+      return cornerExcl <= 0 || !CropMarks.rectIntersectsCricutCorner(x, y, rw, rh, docW, docH, cornerExcl, cornerMid);
     };
 
     const overlaps = (a: CricutSlotPlacement, x: number, y: number, rw: number, rh: number): boolean => (
@@ -314,8 +327,12 @@ export class Craftools_LayoutGrid {
     const orients: Array<[number, number, boolean]> = canRotate
       ? [[w, h, false], [h, w, true]]
       : [[w, h, false]];
-    const xsInit = cornerExcl > mL + eps ? [mL, cornerExcl] : [mL];
-    const ysInit = cornerExcl > mT + eps ? [mT, cornerExcl] : [mT];
+    const xsInit = [mL];
+    if (cornerMid > mL + eps) xsInit.push(cornerMid);
+    if (cornerExcl > Math.max(mL, cornerMid) + eps) xsInit.push(cornerExcl);
+    const ysInit = [mT];
+    if (cornerMid > mT + eps) ysInit.push(cornerMid);
+    if (cornerExcl > Math.max(mT, cornerMid) + eps) ysInit.push(cornerExcl);
 
     const nextCandidates = (placed: CricutSlotPlacement[]): CricutSlotPlacement[] => {
       const xSet = new Set<number>(xsInit);
@@ -451,6 +468,7 @@ export class Craftools_LayoutGrid {
     mT: number,
     cornerExcl: number,
     align: GuideAlign,
+    cornerMid = cornerExcl,
   ): CricutSlotPlacement[] {
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
     for (const p of placements) {
@@ -472,7 +490,7 @@ export class Craftools_LayoutGrid {
         if (nx < -1e-4 || ny < -1e-4 || nx + p.width > availableW + 1e-4 || ny + p.height > availableH + 1e-4) {
           return false;
         }
-        if (cornerExcl > 0 && CropMarks.rectIntersectsCricutCorner(mL + nx, mT + ny, p.width, p.height, docW, docH, cornerExcl)) {
+        if (cornerExcl > 0 && CropMarks.rectIntersectsCricutCorner(mL + nx, mT + ny, p.width, p.height, docW, docH, cornerExcl, cornerMid)) {
           return false;
         }
       }
@@ -549,6 +567,7 @@ export class Craftools_LayoutGrid {
           validCoords,
           cricutPlacements,
           cricutCornerExcl,
+          cricutCornerMid,
       } = Craftools_LayoutGrid.computeGridSlots(docW, docH, unit, this.template, this.cricutOptions, this.guideOptions);
 
       const cellW = this.template.cellWidth || 0;
@@ -616,7 +635,7 @@ export class Craftools_LayoutGrid {
                   box-sizing: border-box;
               `;
               currentPage.appendChild(grid);
-              this._renderPromoKit(grid, items, i, perPage, unit, availableW, availableH, renderCellContentCallback, { docW, docH, mL, mT, cricutCornerExcl });
+              this._renderPromoKit(grid, items, i, perPage, unit, availableW, availableH, renderCellContentCallback, { docW, docH, mL, mT, cricutCornerExcl, cricutCornerMid });
           } else if (cricutPlacements) {
               grid.style.cssText = `
                   position: absolute;
@@ -754,7 +773,7 @@ export class Craftools_LayoutGrid {
     availableW: number,
     _availableH: number,
     renderCellContentCallback?: Function,
-    cricutCtx?: { docW: number; docH: number; mL: number; mT: number; cricutCornerExcl: number },
+    cricutCtx?: { docW: number; docH: number; mL: number; mT: number; cricutCornerExcl: number; cricutCornerMid: number },
   ) {
       const gap = parseFloat(String(this.template.cellGap)) || 0;
       let currentX = 0;
@@ -786,14 +805,18 @@ export class Craftools_LayoutGrid {
               shelfH = 0;
           }
           if (cricutCtx && cricutCtx.cricutCornerExcl > 0) {
-              const { docW, docH, mL, mT, cricutCornerExcl } = cricutCtx;
-              if (CropMarks.rectIntersectsCricutCorner(mL + currentX, mT + currentY, b.blockW, b.blockH, docW, docH, cricutCornerExcl)) {
-                  const shiftedX = Math.max(currentX, cricutCornerExcl - mL);
-                  if (shiftedX + b.blockW <= availableW && !CropMarks.rectIntersectsCricutCorner(mL + shiftedX, mT + currentY, b.blockW, b.blockH, docW, docH, cricutCornerExcl)) {
-                      currentX = shiftedX;
+              const { docW, docH, mL, mT, cricutCornerExcl, cricutCornerMid } = cricutCtx;
+              if (CropMarks.rectIntersectsCricutCorner(mL + currentX, mT + currentY, b.blockW, b.blockH, docW, docH, cricutCornerExcl, cricutCornerMid)) {
+                  const shiftedMid = Math.max(currentX, cricutCornerMid - mL);
+                  const shiftedExcl = Math.max(currentX, cricutCornerExcl - mL);
+                  if (shiftedMid + b.blockW <= availableW && !CropMarks.rectIntersectsCricutCorner(mL + shiftedMid, mT + currentY, b.blockW, b.blockH, docW, docH, cricutCornerExcl, cricutCornerMid)) {
+                      currentX = shiftedMid;
+                  } else if (shiftedExcl + b.blockW <= availableW && !CropMarks.rectIntersectsCricutCorner(mL + shiftedExcl, mT + currentY, b.blockW, b.blockH, docW, docH, cricutCornerExcl, cricutCornerMid)) {
+                      currentX = shiftedExcl;
                   } else {
                       currentX = 0;
-                      currentY += Math.max(shelfH + gap, cricutCornerExcl - mT - currentY);
+                      const jumpY = cricutCornerMid - mT - currentY > 0 ? (cricutCornerMid - mT - currentY) : (cricutCornerExcl - mT - currentY);
+                      currentY += Math.max(shelfH + gap, jumpY);
                       shelfH = 0;
                   }
               }
@@ -823,7 +846,7 @@ export class Craftools_LayoutGrid {
           const shiftY = dy - minY;
           const canShift = (sx: number, sy: number): boolean => {
               if (!cricutCtx || cricutCtx.cricutCornerExcl <= 0) return true;
-              const { docW, docH, mL, mT, cricutCornerExcl } = cricutCtx;
+              const { docW, docH, mL, mT, cricutCornerExcl, cricutCornerMid } = cricutCtx;
               return blocks.every(b => !CropMarks.rectIntersectsCricutCorner(
                 mL + b.x + sx,
                 mT + b.y + sy,
@@ -832,6 +855,7 @@ export class Craftools_LayoutGrid {
                 docW,
                 docH,
                 cricutCornerExcl,
+                cricutCornerMid,
               ));
           };
           let ax = 0, ay = 0;
