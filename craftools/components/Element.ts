@@ -14,6 +14,14 @@
 import { SnapEngine, type CraftoolsSnapTarget } from '../utils/SnapEngine.js';
 import { AutoFitText } from '../utils/AutoFitText.js';
 import { SelectionManager } from '../utils/SelectionManager.js';
+import {
+  getSlotAngle,
+  findCellAtScreenPoint,
+  findCellForElement,
+  rotateDelta,
+  computeCellSnapPosition,
+  mapPointBetweenCells,
+} from '../utils/SlotGeometry.js';
 
 const MM_PX = 3.7795275591; // CSS pixels per mm at 96 dpi
 
@@ -553,9 +561,13 @@ export class Craftools_Element extends HTMLElement implements CraftoolsSnapTarge
     if (!this.isDragging && !this.isResizing && !this.isRotating) return;
     e.preventDefault();
 
-    const sc    = this._getScale();
-    const oldPx = this.px;
-    const oldPy = this.py;
+    const sc         = this._getScale();
+    const oldPx      = this.px;
+    const oldPy      = this.py;
+    const oldPw      = this.pw;
+    const oldPh      = this.ph;
+    const oldCenterX = oldPx + oldPw / 2;
+    const oldCenterY = oldPy + oldPh / 2;
 
     if (this.isDragging) {
       this._dragMoved = true;
@@ -668,23 +680,37 @@ export class Craftools_Element extends HTMLElement implements CraftoolsSnapTarge
 
     this._applyTransform();
 
-    // Sync linked clones (Business Card mode)
+    // Sync linked clones (Business Card mode) — rotates deltas and angles
+    // across Cricut +90°-rotated sibling slots.
     const dx  = this.px - oldPx;
     const dy  = this.py - oldPy;
+    const dCx = (this.px + this.pw / 2) - oldCenterX;
+    const dCy = (this.py + this.ph / 2) - oldCenterY;
     const lid = this.getAttribute('data-linked-id');
     if (lid && (dx !== 0 || dy !== 0 || this.isResizing || this.isRotating)) {
+      const srcBaseRaw = parseFloat(this.dataset['slotBaseRot'] || '');
+      const srcSlotDeg = Number.isFinite(srcBaseRaw) ? srcBaseRaw : getSlotAngle(findCellForElement(this));
+
       document.querySelectorAll<Craftools_Element>(`craftools-element[data-linked-id="${lid}"]`).forEach(clone => {
         if (clone !== this) {
+          const dstBaseRaw = parseFloat(clone.dataset['slotBaseRot'] || '');
+          const dstSlotDeg = Number.isFinite(dstBaseRaw) ? dstBaseRaw : getSlotAngle(findCellForElement(clone));
+          const deltaDeg   = dstSlotDeg - srcSlotDeg;
+
           if (this.isDragging) {
-            clone.px += dx;
-            clone.py += dy;
+            const rot = rotateDelta(dx, dy, deltaDeg);
+            clone.px += rot.dx;
+            clone.py += rot.dy;
           } else if (this.isResizing) {
-            clone.px += dx;
-            clone.py += dy;
-            clone.pw  = this.pw;
-            clone.ph  = this.ph;
+            const rotC = rotateDelta(dCx, dCy, deltaDeg);
+            const cCx  = clone.px + clone.pw / 2;
+            const cCy  = clone.py + clone.ph / 2;
+            clone.pw   = this.pw;
+            clone.ph   = this.ph;
+            clone.px   = (cCx + rotC.dx) - clone.pw / 2;
+            clone.py   = (cCy + rotC.dy) - clone.ph / 2;
           } else if (this.isRotating) {
-            clone.pr = this.pr;
+            clone.pr = this.pr + deltaDeg;
           }
           clone._applyTransform();
         }
@@ -707,56 +733,101 @@ export class Craftools_Element extends HTMLElement implements CraftoolsSnapTarge
 
     if (
       this.isDragging &&
-      window.craftoolsAutoSnap !== false &&
+      this._dragMoved &&
       this.getAttribute('data-locked') !== 'true'
     ) {
-      // Temporarily hide to find the element underneath via elementsFromPoint
+      const page = this.closest<HTMLElement>('.craftools-page');
+      // Temporarily hide to hit-test the underlying grid cell cleanly
       this.style.visibility = 'hidden';
-      const els = document.elementsFromPoint(e.clientX, e.clientY);
+      const cell = page ? findCellAtScreenPoint(page, e.clientX, e.clientY) : null;
       this.style.visibility = '';
 
-      const cell = els.find(el => el.classList.contains('craftools-grid-cell')) as HTMLElement | undefined;
-      if (cell) {
-        const page = this.closest<HTMLElement>('.craftools-page');
-        if (page) {
-          const cRect  = cell.getBoundingClientRect();
-          const pRect  = page.getBoundingClientRect();
-          const scale  = this._getScale();
-          const align  = window.craftoolsAutoSnapAlign ?? 'bottom-center';
-          const offset = 5;
-          const cLeft   = (cRect.left - pRect.left) / scale;
-          const cTop    = (cRect.top  - pRect.top)  / scale;
-          const cWidth  = cRect.width  / scale;
-          const cHeight = cRect.height / scale;
+      if (cell && page) {
+        const cRect        = cell.getBoundingClientRect();
+        const pRect        = page.getBoundingClientRect();
+        const scale        = this._getScale();
+        const targetSlotDeg = getSlotAngle(cell);
+        const prevSlotRaw   = parseFloat(this.dataset['slotBaseRot'] || '');
+        const prevSlotDeg   = Number.isFinite(prevSlotRaw) ? prevSlotRaw : 0;
+        const elBaseDeg     = this.pr - prevSlotDeg;
 
-          const oldPx = this.px;
-          const oldPy = this.py;
+        const scX = this.unitX === 'mm' ? scale * MM_PX : scale;
+        const scY = this.unitY === 'mm' ? scale * MM_PX : scale;
+        const scW = this.unitW === 'mm' ? scale * MM_PX : scale;
+        const scH = this.unitH === 'mm' ? scale * MM_PX : scale;
 
-          if      (align.includes('left'))   this.px = cLeft + offset;
-          else if (align.includes('right'))  this.px = cLeft + cWidth  - this.pw - offset;
-          else                               this.px = cLeft + (cWidth  / 2) - (this.pw / 2);
+        const cLeft   = (cRect.left - pRect.left) / scX;
+        const cTop    = (cRect.top  - pRect.top)  / scY;
+        const cWidth  = cRect.width  / scW;
+        const cHeight = cRect.height / scH;
 
-          if      (align.includes('top'))    this.py = cTop + offset;
-          else if (align.includes('bottom')) this.py = cTop + cHeight - this.ph - offset;
-          else                               this.py = cTop + (cHeight / 2) - (this.ph / 2);
+        const oldPx = this.px;
+        const oldPy = this.py;
 
-          this._applyTransform();
-
-          const dx  = this.px - oldPx;
-          const dy  = this.py - oldPy;
-          const lid = this.getAttribute('data-linked-id');
-          if (lid && (dx !== 0 || dy !== 0)) {
-            document.querySelectorAll<Craftools_Element>(`craftools-element[data-linked-id="${lid}"]`).forEach(clone => {
-              if (clone !== this) {
-                clone.px += dx;
-                clone.py += dy;
-                clone._applyTransform();
-              }
-            });
-          }
-
-          this.dispatchEvent(new CustomEvent('craftools-element-change', { bubbles: true, detail: { element: this } }));
+        if (window.craftoolsAutoSnap !== false) {
+          const snapped = computeCellSnapPosition({
+            cell:      { left: cLeft, top: cTop, width: cWidth, height: cHeight },
+            slotDeg:   targetSlotDeg,
+            elW:       this.pw,
+            elH:       this.ph,
+            elBaseDeg,
+            align:     window.craftoolsAutoSnapAlign ?? 'bottom-center',
+            offset:    this.unitW === 'mm' ? 5 / MM_PX : 5,
+          });
+          this.px = snapped.x;
+          this.py = snapped.y;
+          this.pr = snapped.deg;
+        } else {
+          this.pr = elBaseDeg + targetSlotDeg;
         }
+
+        this.dataset['slotBaseRot'] = String(targetSlotDeg);
+        this._applyTransform();
+
+        const dx  = this.px - oldPx;
+        const dy  = this.py - oldPy;
+        const lid = this.getAttribute('data-linked-id');
+        if (lid) {
+          const srcCX = this.px + this.pw / 2;
+          const srcCY = this.py + this.ph / 2;
+          const srcBox = { left: cLeft, top: cTop, width: cWidth, height: cHeight };
+
+          document.querySelectorAll<Craftools_Element>(`craftools-element[data-linked-id="${lid}"]`).forEach(clone => {
+            if (clone === this) return;
+            const cloneCell = findCellForElement(clone);
+            if (cloneCell) {
+              const cr = cloneCell.getBoundingClientRect();
+              const cloneSlotDeg = getSlotAngle(cloneCell);
+              const mapped = mapPointBetweenCells({
+                cx:         srcCX,
+                cy:         srcCY,
+                deg:        this.pr,
+                srcCell:    srcBox,
+                srcSlotDeg: targetSlotDeg,
+                dstCell: {
+                  left:   (cr.left - pRect.left) / scX,
+                  top:    (cr.top  - pRect.top)  / scY,
+                  width:  cr.width  / scW,
+                  height: cr.height / scH,
+                },
+                dstSlotDeg: cloneSlotDeg,
+              });
+              clone.px = mapped.cx - clone.pw / 2;
+              clone.py = mapped.cy - clone.ph / 2;
+              clone.pr = mapped.deg;
+              clone.dataset['slotBaseRot'] = String(cloneSlotDeg);
+            } else if (dx !== 0 || dy !== 0 || targetSlotDeg !== prevSlotDeg) {
+              const dstBaseRaw = parseFloat(clone.dataset['slotBaseRot'] || '');
+              const dstSlotDeg = Number.isFinite(dstBaseRaw) ? dstBaseRaw : 0;
+              const rot = rotateDelta(dx, dy, dstSlotDeg - prevSlotDeg);
+              clone.px += rot.dx;
+              clone.py += rot.dy;
+            }
+            clone._applyTransform();
+          });
+        }
+
+        this.dispatchEvent(new CustomEvent('craftools-element-change', { bubbles: true, detail: { element: this } }));
       }
     }
 

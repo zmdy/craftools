@@ -35,6 +35,7 @@ import { centerElementOnPage } from '../utils/ElementPlacement.js';
 import { AppSettings } from '../utils/AppSettings.js';
 import { SelectionManager } from '../utils/SelectionManager.js';
 import { SnapEngine, type CraftoolsSnapTarget } from '../utils/SnapEngine.js';
+import { findCellForElement, getSlotAngle, rotateDelta } from '../utils/SlotGeometry.js';
 import { Notify } from '../utils/Notify.js';
 import { safeImport } from '../utils/SafeImport.js';
 import { UIErrorBoundary } from '../utils/UIErrorBoundary.js';
@@ -455,9 +456,11 @@ export class Craftools_Editor extends HTMLElement {
         }
         if (selected && selected.getAttribute('data-locked') !== 'true') {
           e.preventDefault();
+          const oldPx = selected.px;
+          const oldPy = selected.py;
           if (e.key === 'ArrowUp')    selected.py -= step;
           if (e.key === 'ArrowDown')  selected.py += step;
-          if (e.key === 'ArrowLeft') selected.px -= step;
+          if (e.key === 'ArrowLeft')  selected.px -= step;
           if (e.key === 'ArrowRight') selected.px += step;
           // Apply the nudged position first so getBoundingClientRect() is
           // current before SnapEngine reads screen position for snap
@@ -467,6 +470,24 @@ export class Craftools_Editor extends HTMLElement {
           selected._applyTransform();
           SnapEngine.snap(selected as unknown as CraftoolsSnapTarget); // may nudge px/py; re-applies transform below
           selected._applyTransform();
+
+          const dx = selected.px - oldPx;
+          const dy = selected.py - oldPy;
+          const lid = selected.getAttribute('data-linked-id');
+          if (lid && (dx !== 0 || dy !== 0)) {
+            const srcBaseRaw = parseFloat(selected.dataset['slotBaseRot'] || '');
+            const srcSlotDeg = Number.isFinite(srcBaseRaw) ? srcBaseRaw : getSlotAngle(findCellForElement(selected));
+            document.querySelectorAll<PositionedElement>(`craftools-element[data-linked-id="${lid}"]`).forEach(clone => {
+              if (clone === selected) return;
+              const dstBaseRaw = parseFloat(clone.dataset['slotBaseRot'] || '');
+              const dstSlotDeg = Number.isFinite(dstBaseRaw) ? dstBaseRaw : getSlotAngle(findCellForElement(clone));
+              const rot = rotateDelta(dx, dy, dstSlotDeg - srcSlotDeg);
+              clone.px += rot.dx;
+              clone.py += rot.dy;
+              clone._applyTransform();
+            });
+          }
+
           selected.dispatchEvent(new CustomEvent('craftools-element-change', { bubbles: true, detail: { element: selected } }));
         }
       }

@@ -74,13 +74,27 @@ export class ImageTransform {
   private static _propagateToSiblings(element: CraftoolsTransformEl): void {
       const meta = element._craftoolsMeta;
       if (!meta) return;
+      const srcBaseRot  = parseFloat(element.dataset['slotBaseRot']  || '0') || 0;
+      const srcBaseZoom = parseFloat(element.dataset['slotBaseZoom'] || '1') || 1;
       this._getLinkedSiblings(element).forEach(sibling => {
           const s = sibling as CraftoolsTransformEl;
           if (!s._craftoolsMeta) s._craftoolsMeta = {};
-          s._craftoolsMeta.posX     = meta.posX;
-          s._craftoolsMeta.posY     = meta.posY;
-          s._craftoolsMeta.zoom     = meta.zoom;
-          s._craftoolsMeta.rotation = meta.rotation;
+          const dstBaseRot  = parseFloat(s.dataset['slotBaseRot']  || '0') || 0;
+          const dstBaseZoom = parseFloat(s.dataset['slotBaseZoom'] || '1') || 1;
+          const deltaRot    = dstBaseRot - srcBaseRot;
+
+          const px0 = meta.posX || 0;
+          const py0 = meta.posY || 0;
+          const normRot = ((Math.round(deltaRot / 90) % 4) + 4) % 4;
+          if (normRot === 1)      { s._craftoolsMeta.posX = -py0; s._craftoolsMeta.posY =  px0; }
+          else if (normRot === 2) { s._craftoolsMeta.posX = -px0; s._craftoolsMeta.posY = -py0; }
+          else if (normRot === 3) { s._craftoolsMeta.posX =  py0; s._craftoolsMeta.posY = -px0; }
+          else                    { s._craftoolsMeta.posX =  px0; s._craftoolsMeta.posY =  py0; }
+
+          s._craftoolsMeta.zoom = (deltaRot !== 0 && srcBaseZoom > 0 && dstBaseZoom > 0)
+            ? parseFloat((((meta.zoom || 1) * dstBaseZoom) / srcBaseZoom).toFixed(2))
+            : meta.zoom;
+          s._craftoolsMeta.rotation = (meta.rotation || 0) + deltaRot;
           this.applyTransform(s);
       });
   }

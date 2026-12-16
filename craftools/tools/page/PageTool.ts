@@ -8,6 +8,13 @@ import { MobileToolbar } from '../../utils/MobileToolbar.js';
 import { CropMarks, type CropMarksConfig, type CropMarksStyle } from '../../utils/CropMarks.js';
 import { PageGuideLines } from '../../utils/PageGuideLines.js';
 import { PostKitBuilder } from '../../utils/PostKitBuilder.js';
+import {
+  getSlotAngle,
+  findCellAtScreenPoint,
+  computeCellSnapPosition,
+  mapPointBetweenCells,
+  type CellBox,
+} from '../../utils/SlotGeometry.js';
 import './PageTool_Translations.js';
 
 // ─── Type helpers ─────────────────────────────────────────────────────────────
@@ -109,49 +116,41 @@ export class PageTool {
         // drag-activation and click-activation for these tools identical by
         // construction, with no risk of drift between the two paths.
         (document.querySelector(`[data-tool="${toolType}"]`) as HTMLElement | null)?.click();
-      } else if (toolType === 'emoji') {
-        const emoji = e.dataTransfer!.getData('EmojiChar');
-        if (!emoji) return;
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const { EmojiTool } = await import('../emoji/EmojiTool.js') as any;
-        const rect = pageEl.getBoundingClientRect();
-        const scale = window.craftoolsZoomLevel || 1;
-        const el = EmojiTool.createElement(emoji) as HTMLElement;
-        const dropX = Math.max(10, Math.min((e.clientX - rect.left) / scale - 40, (rect.width / scale) - 90));
-        const dropY = Math.max(10, Math.min((e.clientY - rect.top)  / scale - 40, (rect.height / scale) - 90));
-        el.setAttribute('x', String(Math.round(dropX)));
-        el.setAttribute('y', String(Math.round(dropY)));
-        pageEl.appendChild(el);
-        pageEl.querySelector('div[style*="font-size: 14px"]')?.remove();
-      } else if (toolType === 'shape') {
-        const shapeType = e.dataTransfer!.getData('ShapeType');
-        if (!shapeType) return;
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const { ShapeTool } = await import('../shape/ShapeTool.js') as any;
-        const rect = pageEl.getBoundingClientRect();
-        const scale = window.craftoolsZoomLevel || 1;
-        const el = ShapeTool.createElement(shapeType, editor) as HTMLElement;
-        const dropX = Math.max(10, Math.min((e.clientX - rect.left) / scale - 60, (rect.width / scale) - 120));
-        const dropY = Math.max(10, Math.min((e.clientY - rect.top)  / scale - 60, (rect.height / scale) - 120));
-        el.setAttribute('x', String(Math.round(dropX)));
-        el.setAttribute('y', String(Math.round(dropY)));
-        pageEl.appendChild(el);
-        pageEl.querySelector('div[style*="font-size: 14px"]')?.remove();
-      } else if (toolType === 'icon') {
-        const iconPackId = e.dataTransfer!.getData('IconPackId');
-        const iconId     = e.dataTransfer!.getData('IconId');
-        if (!iconPackId || !iconId) return;
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const { IconTool } = await import('../icon/IconTool.js') as any;
-        const rect = pageEl.getBoundingClientRect();
-        const scale = window.craftoolsZoomLevel || 1;
-        const el = IconTool.createElement(iconPackId, iconId, editor) as HTMLElement;
-        const dropX = Math.max(10, Math.min((e.clientX - rect.left) / scale - 50, (rect.width / scale) - 100));
-        const dropY = Math.max(10, Math.min((e.clientY - rect.top)  / scale - 50, (rect.height / scale) - 100));
-        el.setAttribute('x', String(Math.round(dropX)));
-        el.setAttribute('y', String(Math.round(dropY)));
-        pageEl.appendChild(el);
-        pageEl.querySelector('div[style*="font-size: 14px"]')?.remove();
+      } else if (toolType === 'emoji' || toolType === 'shape' || toolType === 'icon') {
+        let el: HTMLElement | null = null;
+        let defaultW = 100;
+        let defaultH = 100;
+        if (toolType === 'emoji') {
+          const emoji = e.dataTransfer!.getData('EmojiChar');
+          if (!emoji) return;
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          const { EmojiTool } = await import('../emoji/EmojiTool.js') as any;
+          el = EmojiTool.createElement(emoji) as HTMLElement;
+          defaultW = 80;
+          defaultH = 80;
+        } else if (toolType === 'shape') {
+          const shapeType = e.dataTransfer!.getData('ShapeType');
+          if (!shapeType) return;
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          const { ShapeTool } = await import('../shape/ShapeTool.js') as any;
+          el = ShapeTool.createElement(shapeType, editor) as HTMLElement;
+          defaultW = 120;
+          defaultH = 120;
+        } else {
+          const iconPackId = e.dataTransfer!.getData('IconPackId');
+          const iconId     = e.dataTransfer!.getData('IconId');
+          if (!iconPackId || !iconId) return;
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          const { IconTool } = await import('../icon/IconTool.js') as any;
+          el = IconTool.createElement(iconPackId, iconId, editor) as HTMLElement;
+          defaultW = 100;
+          defaultH = 100;
+        }
+        if (el) {
+          const elW = parseFloat(el.getAttribute('w') || '') || defaultW;
+          const elH = parseFloat(el.getAttribute('h') || '') || defaultH;
+          PageTool._placeDroppedElementOnPage(pageEl, el, elW, elH, e.clientX, e.clientY, e.target as HTMLElement | null);
+        }
       } else if (toolType === 'table') {
         const templateId = e.dataTransfer!.getData('TableTemplateId') || 'simple';
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -171,9 +170,6 @@ export class PageTool {
         'minicalendar', 'emojikitchen', 'variablecontent',
         'curvedtext', 'stamp', 'lettering',
       ].includes(toolType)) {
-        const pRect  = pageEl.getBoundingClientRect();
-        const scale  = window.craftoolsZoomLevel || 1;
-
         // Default element dimensions per tool type
         const elW = toolType === 'image'           ? 200
                   : toolType === 'qrcode'           ? 180
@@ -194,58 +190,6 @@ export class PageTool {
                   : toolType === 'stamp'            ? 160
                   : toolType === 'lettering'         ? 140
                   : toolType === 'variablecontent' ?  50 :  40;
-
-        let dropX: number;
-        let dropY: number;
-        const targetContainer: HTMLElement = pageEl;
-
-        // Dropped elements are never nested inside .craftools-grid-cell in
-        // the DOM -- they're always appended as siblings of the grid and
-        // just positioned (x/y) to line up visually with the cell. So once
-        // a cell already has an element in it, a 2nd+ drop landing on top
-        // of that existing element makes e.target resolve to the sibling
-        // element (not a descendant of the cell), and closest() walking up
-        // from it never reaches the cell -- silently skipping the Business
-        // Card cloning logic below. Fall back to a position-based hit test
-        // against every grid cell's rect so this still resolves correctly.
-        let cellTarget = (e.target as HTMLElement).closest<HTMLElement>('.craftools-grid-cell');
-        if (!cellTarget) {
-          const gridCells = Array.from(pageEl.querySelectorAll<HTMLElement>('.craftools-grid-cell'));
-          cellTarget = gridCells.find(cell => {
-            const r = cell.getBoundingClientRect();
-            return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
-          }) || null;
-        }
-
-        if (cellTarget && window.craftoolsAutoSnap !== false) {
-          const cRect   = cellTarget.getBoundingClientRect();
-          const align   = window.craftoolsAutoSnapAlign || 'bottom-center';
-          const offset  = 5;
-          const cLeft   = (cRect.left - pRect.left)   / scale;
-          const cTop    = (cRect.top  - pRect.top)    / scale;
-          const cWidth  = cRect.width  / scale;
-          const cHeight = cRect.height / scale;
-
-          dropX = align.includes('left')  ? cLeft + offset
-                : align.includes('right') ? cLeft + cWidth  - elW - offset
-                : cLeft + (cWidth  / 2) - (elW / 2);
-
-          dropY = align.includes('top')    ? cTop + offset
-                : align.includes('bottom') ? cTop + cHeight - elH - offset
-                : cTop + (cHeight / 2) - (elH / 2);
-        } else {
-          dropX = (e.clientX - pRect.left) / scale;
-          dropY = (e.clientY - pRect.top)  / scale;
-          if      (toolType === 'image')           { dropX = Math.max(10, Math.min(dropX - 100, (pRect.width / scale) - 200)); dropY = Math.max(10, Math.min(dropY -  75, (pRect.height / scale) - 150)); }
-          else if (toolType === 'qrcode')           { dropX = Math.max(10, Math.min(dropX -  90, (pRect.width / scale) - 180)); dropY = Math.max(10, Math.min(dropY -  90, (pRect.height / scale) - 180)); }
-          else if (toolType === 'barcode')          { dropX = Math.max(10, Math.min(dropX - 110, (pRect.width / scale) - 220)); dropY = Math.max(10, Math.min(dropY -  50, (pRect.height / scale) - 100)); }
-          else if (toolType === 'minicalendar')   { dropX = Math.max(10, Math.min(dropX -  95, (pRect.width / scale) - 190)); dropY = Math.max(10, Math.min(dropY - 105, (pRect.height / scale) - 210)); }
-          else if (toolType === 'emojikitchen')     { dropX = Math.max(10, Math.min(dropX -  80, (pRect.width / scale) - 160)); dropY = Math.max(10, Math.min(dropY -  80, (pRect.height / scale) - 160)); }
-          else if (toolType === 'curvedtext' || toolType === 'stamp') { dropX = Math.max(10, Math.min(dropX - 80, (pRect.width / scale) - 160)); dropY = Math.max(10, Math.min(dropY - 80, (pRect.height / scale) - 160)); }
-          else if (toolType === 'lettering') { dropX = Math.max(10, Math.min(dropX - 180, (pRect.width / scale) - 360)); dropY = Math.max(10, Math.min(dropY - 70, (pRect.height / scale) - 140)); }
-          else if (toolType === 'variablecontent') { dropX = Math.max(10, Math.min(dropX - 110, (pRect.width / scale) - 220)); dropY = Math.max(10, Math.min(dropY -  25, (pRect.height / scale) -  50)); }
-          else                                      { dropX = Math.max(10, Math.min(dropX -  60, (pRect.width / scale) - 120)); dropY = Math.max(10, Math.min(dropY -  20, (pRect.height / scale) -  40)); }
-        }
 
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         type AnyMod = { [k: string]: any };
@@ -283,45 +227,7 @@ export class PageTool {
           el = mod['TextTool'].createElement(toolType, editor) as HTMLElement;
         }
 
-        el.setAttribute('x', String(dropX));
-        el.setAttribute('y', String(dropY));
-
-        if (!el.parentNode) {
-          targetContainer.appendChild(el);
-        } else if (el.parentNode !== targetContainer) {
-          el.parentNode.removeChild(el);
-          targetContainer.appendChild(el);
-        }
-
-        // --- Business Card Cloning Logic ---
-        if (cellTarget) {
-          const grid = cellTarget.closest<HTMLElement>('.craftools-grid-container');
-          if (grid && grid.dataset['gridMode'] === 'card') {
-            const allCells  = Array.from(grid.querySelectorAll<HTMLElement>('.craftools-grid-cell'));
-            const myIndex   = allCells.indexOf(cellTarget);
-            const cRect     = cellTarget.getBoundingClientRect();
-            const cX        = (cRect.left - pRect.left) / scale;
-            const cY        = (cRect.top  - pRect.top)  / scale;
-            const relX      = dropX - cX;
-            const relY      = dropY - cY;
-            const linkedId  = 'link-' + Date.now();
-            (el as HTMLElement & { dataset: DOMStringMap }).dataset['linkedId'] = linkedId;
-
-            allCells.forEach((cell, idx) => {
-              if (idx === myIndex) return;
-              const cellRect = cell.getBoundingClientRect();
-              const ciX = (cellRect.left - pRect.left) / scale;
-              const ciY = (cellRect.top  - pRect.top)  / scale;
-              const clone = el.cloneNode(true) as HTMLElement;
-              clone.setAttribute('x', String(ciX + relX));
-              clone.setAttribute('y', String(ciY + relY));
-              (clone as HTMLElement & { dataset: DOMStringMap }).dataset['linkedId'] = linkedId;
-              targetContainer.appendChild(clone);
-            });
-          }
-        }
-
-        pageEl.querySelector('div[style*="font-size: 14px"]')?.remove();
+        PageTool._placeDroppedElementOnPage(pageEl, el, elW, elH, e.clientX, e.clientY, e.target as HTMLElement | null);
       }
     });
 
@@ -369,6 +275,111 @@ export class PageTool {
         PageTool.openPageSettings(editor, pageEl);
       }
     });
+  }
+
+  /**
+   * Places a freshly dropped sidebar element onto `pageEl`, snapping and
+   * auto-rotating to match any underlying `.craftools-grid-cell` (including
+   * Cricut +90°-rotated slots) and replicating mapped coordinates/angles across
+   * Business Card sibling cells.
+   */
+  private static _placeDroppedElementOnPage(
+    pageEl: HTMLElement,
+    el: HTMLElement,
+    elW: number,
+    elH: number,
+    clientX: number,
+    clientY: number,
+    targetHint: HTMLElement | null,
+  ): void {
+    const pRect = pageEl.getBoundingClientRect();
+    const scale = window.craftoolsZoomLevel || 1;
+    const cellTarget = targetHint?.closest<HTMLElement>('.craftools-grid-cell')
+      ?? findCellAtScreenPoint(pageEl, clientX, clientY);
+
+    const toCellBox = (cell: HTMLElement): CellBox => {
+      const r = cell.getBoundingClientRect();
+      return {
+        left:   (r.left - pRect.left) / scale,
+        top:    (r.top  - pRect.top)  / scale,
+        width:  r.width  / scale,
+        height: r.height / scale,
+      };
+    };
+
+    const srcSlotDeg = getSlotAngle(cellTarget);
+    let dropX: number;
+    let dropY: number;
+    let dropDeg = srcSlotDeg;
+
+    if (cellTarget && window.craftoolsAutoSnap !== false) {
+      const snapped = computeCellSnapPosition({
+        cell:      toCellBox(cellTarget),
+        slotDeg:   srcSlotDeg,
+        elW,
+        elH,
+        elBaseDeg: 0,
+        align:     window.craftoolsAutoSnapAlign || 'bottom-center',
+        offset:    5,
+      });
+      dropX   = snapped.x;
+      dropY   = snapped.y;
+      dropDeg = snapped.deg;
+    } else {
+      const rawX = (clientX - pRect.left) / scale;
+      const rawY = (clientY - pRect.top)  / scale;
+      dropX = Math.max(10, Math.min(rawX - elW / 2, (pRect.width  / scale) - elW));
+      dropY = Math.max(10, Math.min(rawY - elH / 2, (pRect.height / scale) - elH));
+    }
+
+    el.setAttribute('x', String(dropX));
+    el.setAttribute('y', String(dropY));
+    if (dropDeg !== 0) el.setAttribute('r', String(dropDeg));
+    else el.removeAttribute('r');
+    el.dataset['slotBaseRot'] = String(srcSlotDeg);
+
+    if (!el.parentNode) {
+      pageEl.appendChild(el);
+    } else if (el.parentNode !== pageEl) {
+      el.parentNode.removeChild(el);
+      pageEl.appendChild(el);
+    }
+
+    if (cellTarget) {
+      const grid = cellTarget.closest<HTMLElement>('.craftools-grid-container');
+      if (grid && grid.dataset['gridMode'] === 'card') {
+        const allCells = Array.from(grid.querySelectorAll<HTMLElement>('.craftools-grid-cell'));
+        const srcBox   = toCellBox(cellTarget);
+        const srcCX    = dropX + elW / 2;
+        const srcCY    = dropY + elH / 2;
+        const linkedId = 'link-' + Date.now();
+        el.dataset['linkedId'] = linkedId;
+
+        allCells.forEach(cell => {
+          if (cell === cellTarget) return;
+          const dstSlotDeg = getSlotAngle(cell);
+          const mapped = mapPointBetweenCells({
+            cx:         srcCX,
+            cy:         srcCY,
+            deg:        dropDeg,
+            srcCell:    srcBox,
+            srcSlotDeg,
+            dstCell:    toCellBox(cell),
+            dstSlotDeg,
+          });
+          const clone = el.cloneNode(true) as HTMLElement;
+          clone.setAttribute('x', String(mapped.cx - elW / 2));
+          clone.setAttribute('y', String(mapped.cy - elH / 2));
+          if (mapped.deg !== 0) clone.setAttribute('r', String(mapped.deg));
+          else clone.removeAttribute('r');
+          clone.dataset['linkedId']    = linkedId;
+          clone.dataset['slotBaseRot'] = String(dstSlotDeg);
+          pageEl.appendChild(clone);
+        });
+      }
+    }
+
+    pageEl.querySelector('div[style*="font-size: 14px"]')?.remove();
   }
 
   // ── Page Settings panel (dimensions/background/clone/delete) ───────────────

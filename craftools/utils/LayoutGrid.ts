@@ -522,7 +522,8 @@ export class Craftools_LayoutGrid {
       cellWidth: template.cellHeight,
       cellHeight: template.cellWidth,
       cellPadding: `${pL} ${pT} ${pR} ${pB}`,
-    };
+      _isRotatedSlot: true,
+    } as GridTemplate & { _isRotatedSlot?: boolean };
   }
 
   get isPhotostrip(): boolean {
@@ -744,6 +745,9 @@ export class Craftools_LayoutGrid {
           const rh = p ? p.height : cellH;
 
           const cellWrap = this._buildStripeContainer(rw, rh, unit, grid, startIdx + indexOffset, p?.rotated ? activeTemplate : null);
+          if (p?.rotated) {
+              cellWrap.dataset['cellRotated'] = 'true';
+          }
           if (p) {
               cellWrap.style.position = 'absolute';
               cellWrap.style.left = `${p.x}${unit}`;

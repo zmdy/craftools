@@ -178,7 +178,10 @@ export class AlbumTool {
     let cardPhoto: File | null = null;
     let cardQuantityMode: 'auto' | 'manual' = 'auto';
     let cardManualQty = 1;
-    let smartFit = false; // Auto rotate mismatched aspect ratios
+    const isAnyCropMarksActive = (): boolean =>
+      CropMarks.readAlbumConfig(pageEl).enabled || CropMarks.readConfig(pageEl).enabled;
+    let smartFitTouched = false;
+    let smartFit = isAnyCropMarksActive(); // Auto-enable smart fit when crop marks adjust/rotate slots
     let autoEnhanceAll = false; // Auto enhance image quality for all album photos
 
     // Qualidade tab: object URLs created for the photo thumbnails/DPI probe
@@ -880,6 +883,7 @@ export class AlbumTool {
       const smartFitBtn = panelBody.querySelector<HTMLButtonElement>('.smart-fit-btn');
       if (smartFitBtn) {
         smartFitBtn.addEventListener('click', () => {
+          smartFitTouched = true;
           smartFit = !smartFit;
           renderPanel();
         });
@@ -1080,10 +1084,14 @@ export class AlbumTool {
       const cmEnableBtn = panelBody.querySelector<HTMLButtonElement>('.album-cropmarks-enable-btn');
       if (cmEnableBtn) {
         cmEnableBtn.addEventListener('click', () => {
+          const nextEnabled = !cmConfig.enabled;
           AlbumTool._findAlbumPages(editor, pageEl).forEach(page => {
-            CropMarks.writeAlbumConfig(page, { enabled: !cmConfig.enabled });
+            CropMarks.writeAlbumConfig(page, { enabled: nextEnabled });
             CropMarks.renderLiveGridOverlay(page);
           });
+          if (nextEnabled && !smartFitTouched) {
+            smartFit = true;
+          }
           renderPanel();
         });
       }
@@ -1095,6 +1103,9 @@ export class AlbumTool {
             CropMarks.writeAlbumConfig(page, { style });
             CropMarks.renderLiveGridOverlay(page);
           });
+          if ((cmConfig.enabled || CropMarks.readConfig(pageEl).enabled) && !smartFitTouched) {
+            smartFit = true;
+          }
           renderPanel();
         });
       });
@@ -1270,6 +1281,52 @@ export class AlbumTool {
     };
   }
 
+  /**
+   * Computes per-slot rotation (`0` or `90`), `objectFit`, and `zoom` using the
+   * slot's adjusted inner dimensions (`cw x ch`) and whether the slot frame
+   * itself was rotated +90° clockwise by Cricut packing (`_isRotatedSlot`).
+   */
+  private static _computeSlotPhotoFit(
+    baseTemplate: AlbumTemplate,
+    activeSlot: AlbumTemplate & { _isRotatedSlot?: boolean },
+    cw: number,
+    ch: number,
+    imgW: number,
+    imgH: number,
+    smartFit: boolean,
+    cropMarksActive: boolean,
+  ): { rotation: number; objectFit: 'cover' | 'contain'; zoom: number } {
+    const isRotatedSlot = Boolean(activeSlot._isRotatedSlot);
+    const padParts = String(baseTemplate.cellPadding || '0').split(' ').map(v => parseFloat(v) || 0);
+    const pT = padParts[0] ?? 0;
+    const pR = padParts[1] ?? pT;
+    const pB = padParts[2] ?? pT;
+    const pL = padParts[3] ?? pR;
+    const isAsymmetricFrame = Math.abs(pT - pB) > 0.5 || Math.abs(pL - pR) > 0.5;
+
+    let shouldRotate90 = false;
+    if (smartFit || (cropMarksActive && isRotatedSlot)) {
+      const slotAspect = cw / ch;
+      const imgAspect = imgW / imgH;
+      if ((slotAspect > 1.001 && imgAspect < 0.999) || (slotAspect < 0.999 && imgAspect > 1.001)) {
+        shouldRotate90 = true;
+      } else if (isRotatedSlot && isAsymmetricFrame && Math.abs(cw - ch) <= 0.5) {
+        // Polaroid-style rotated frame with a square photo window: align +90° CW with the chin
+        shouldRotate90 = true;
+      }
+    }
+
+    if (!shouldRotate90) {
+      return { rotation: 0, objectFit: 'cover', zoom: 1 };
+    }
+
+    const sContain = Math.min(cw / imgW, ch / imgH);
+    const rW = imgW * sContain;
+    const rH = imgH * sContain;
+    const zoom = parseFloat(Math.max(cw / rH, ch / rW).toFixed(2));
+    return { rotation: 90, objectFit: 'contain', zoom };
+  }
+
   // ── Mode 1: Álbum de fotos ────────────────────────────────────────────────
   static async processAlbum(
     editor: HTMLElement,
@@ -1292,6 +1349,7 @@ export class AlbumTool {
 
     const albumCm = CropMarks.readAlbumConfig(startPage);
     const pageCm = CropMarks.readConfig(startPage);
+    const cropMarksActive = albumCm.enabled || pageCm.enabled;
     const cricutOptions = (albumCm.enabled && albumCm.style === 'cricut')
       ? { enabled: true, bleedMm: albumCm.bleedMm }
       : (pageCm.enabled && pageCm.style === 'cricut')
@@ -1305,7 +1363,7 @@ export class AlbumTool {
     await gridSystem.render(images, (cellContainer: HTMLElement, imgData: PhotoImageData, _idx: number, slotOverride?: AlbumTemplate) => {
       cellContainer.style.background = 'white';
 
-      const activeSlot = slotOverride || template;
+      const activeSlot = (slotOverride || template) as AlbumTemplate & { _isRotatedSlot?: boolean };
       const { pt, pl, cw, ch } = AlbumTool._cellDimensions(activeSlot, pageSize);
 
       // In photostrip mode, the slot fills the entire container (no padding offset)
@@ -1314,25 +1372,16 @@ export class AlbumTool {
         _craftoolsMeta: Record<string, unknown>;
       };
 
-      if (smartFit) {
-        const slotAspect = cw / ch;
-        const imgAspect = imgData.w / imgData.h;
+      const fit = AlbumTool._computeSlotPhotoFit(template, activeSlot, cw, ch, imgData.w, imgData.h, smartFit, cropMarksActive);
+      if (fit.rotation !== 0) {
+        imgEl._craftoolsMeta.rotation = fit.rotation;
+        imgEl._craftoolsMeta.objectFit = fit.objectFit;
+        imgEl._craftoolsMeta.zoom = fit.zoom;
+        imgEl.dataset['slotBaseRot'] = String(fit.rotation);
+        imgEl.dataset['slotBaseZoom'] = String(fit.zoom);
 
-        // Rotaciona se o slot for retrato (<1) e a foto for paisagem (>1), ou vice-versa
-        if ((slotAspect > 1 && imgAspect < 1) || (slotAspect < 1 && imgAspect > 1)) {
-          imgEl._craftoolsMeta.rotation = 90;
-          imgEl._craftoolsMeta.objectFit = 'contain';
-
-          const sContain = Math.min(cw / imgData.w, ch / imgData.h);
-          const rW = imgData.w * sContain;
-          const rH = imgData.h * sContain;
-          const zoom = Math.max(cw / rH, ch / rW);
-
-          imgEl._craftoolsMeta.zoom = parseFloat(zoom.toFixed(2));
-
-          const imgTag = imgEl.querySelector<HTMLImageElement>('img');
-          if (imgTag) imgTag.style.objectFit = 'contain';
-        }
+        const imgTag = imgEl.querySelector<HTMLImageElement>('img');
+        if (imgTag) imgTag.style.objectFit = fit.objectFit;
       }
 
       cellContainer.appendChild(imgEl);
@@ -1363,15 +1412,19 @@ export class AlbumTool {
       fr.readAsDataURL(file);
     });
 
-    // Único objeto meta compartilhado entre todos os cartões
-    const sharedMeta = ImageTool.getDefaultMeta() as Record<string, unknown>;
-    sharedMeta.src = imgData.src;
+    // Base template defaults for cloned card metas (each slot gets its own copy so
+    // rotated Cricut slots keep their own per-slot rotation/zoom independently)
+    const baseMeta = ImageTool.getDefaultMeta() as Record<string, unknown>;
+    baseMeta.src = imgData.src;
+    baseMeta.originalSrc = imgData.src;
+    baseMeta.bgBlur = 30;
 
     const allElements: Array<HTMLElement & { _linkedElements?: HTMLElement[] }> = [];
     const items = Array(quantity).fill(imgData);
 
     const albumCm = CropMarks.readAlbumConfig(startPage);
     const pageCm = CropMarks.readConfig(startPage);
+    const cropMarksActive = albumCm.enabled || pageCm.enabled;
     const cricutOptions = (albumCm.enabled && albumCm.style === 'cricut')
       ? { enabled: true, bleedMm: albumCm.bleedMm }
       : (pageCm.enabled && pageCm.style === 'cricut')
@@ -1388,7 +1441,7 @@ export class AlbumTool {
 
       cellContainer.style.background = 'white';
 
-      const activeSlot = slotOverride || template;
+      const activeSlot = (slotOverride || template) as AlbumTemplate & { _isRotatedSlot?: boolean };
       const { pt, pl, cw, ch } = AlbumTool._cellDimensions(activeSlot, pageSize);
 
       const imgEl = ImageTool.createElement('image', editor) as HTMLElement & {
@@ -1401,35 +1454,26 @@ export class AlbumTool {
       imgEl.setAttribute('h', String(ch) + unit);
       imgEl.setAttribute('data-locked', 'true');
 
-      // Camada de fundo desfocada interna
-      sharedMeta.bgBlur = 30;
+      const cellMeta: Record<string, unknown> = {
+        ...baseMeta,
+        filters: { ...(baseMeta.filters as Record<string, number>) },
+      };
 
-      if (smartFit) {
-        const slotAspect = cw / ch;
-        const imgAspect = cardImgData.w / cardImgData.h;
-
-        if ((slotAspect > 1 && imgAspect < 1) || (slotAspect < 1 && imgAspect > 1)) {
-          sharedMeta.rotation = 90;
-          sharedMeta.objectFit = 'contain';
-
-          const sContain = Math.min(cw / cardImgData.w, ch / cardImgData.h);
-          const rW = cardImgData.w * sContain;
-          const rH = cardImgData.h * sContain;
-          const zoom = Math.max(cw / rH, ch / rW);
-
-          sharedMeta.zoom = parseFloat(zoom.toFixed(2));
-        }
+      const fit = AlbumTool._computeSlotPhotoFit(template, activeSlot, cw, ch, cardImgData.w, cardImgData.h, smartFit, cropMarksActive);
+      if (fit.rotation !== 0) {
+        cellMeta.rotation = fit.rotation;
+        cellMeta.objectFit = fit.objectFit;
+        cellMeta.zoom = fit.zoom;
       }
 
-      // Compartilha o mesmo meta — zoom/pan/filtros ficam sincronizados
-      imgEl._craftoolsMeta = sharedMeta;
+      imgEl.dataset['slotBaseRot'] = String(fit.rotation);
+      imgEl.dataset['slotBaseZoom'] = String(fit.zoom);
+      imgEl._craftoolsMeta = cellMeta;
 
       const imgTag = imgEl.querySelector<HTMLImageElement>('img');
       if (imgTag) {
         imgTag.src = cardImgData.src;
-        if (smartFit && sharedMeta.objectFit === 'contain') {
-          imgTag.style.objectFit = 'contain';
-        }
+        imgTag.style.objectFit = String(cellMeta.objectFit);
       }
 
       if (autoEnhanceAll) {

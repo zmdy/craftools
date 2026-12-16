@@ -26,6 +26,7 @@
  */
 
 import { CropMarks } from './CropMarks.js';
+import { normalizeAngleDeg } from './SlotGeometry.js';
 
 const SNAP_THRESHOLD = 4;  // screen pixels within which a snap activates
 const GUIDE_COLOR    = 'rgba(249,115,22,0.9)';
@@ -50,6 +51,8 @@ export interface CraftoolsSnapTarget extends HTMLElement {
   pw: number;
   /** Height in element units. */
   ph: number;
+  /** Clockwise rotation angle in degrees. */
+  pr?: number;
   /** CSS unit for x position ('px' | 'mm'). */
   unitX: string;
   /** CSS unit for y position ('px' | 'mm'). */
@@ -213,48 +216,76 @@ export class SnapEngine {
     const elRect   = element.getBoundingClientRect();
     const pageRect = page.getBoundingClientRect();
 
+    const rotNorm = normalizeAngleDeg(element.pr || 0);
+    const rotMod90 = rotNorm % 90;
+    if (rotMod90 > 1 && rotMod90 < 89) {
+      this._clearOverlay(page);
+      return;
+    }
+    const rotSteps = Math.round(rotNorm / 90) % 4;
+
     const { xTargets, yTargets } = this._gatherTargets(element, page, pageRect);
 
-    // Which single edge is actively being dragged on each axis, per handle
-    // -- mirrors exactly which px/py/pw/ph fields Element.ts's own resize
-    // handler already writes for each `dir` value.
-    const xEdge: 'left' | 'right' | null =
-      dir === 'l' || dir === 'tl' || dir === 'bl' ? 'left' :
-      dir === 'r' || dir === 'tr' || dir === 'br' ? 'right' : null;
-    const yEdge: 'top' | 'bottom' | null =
-      dir === 't' || dir === 'tl' || dir === 'tr' ? 'top' :
-      dir === 'b' || dir === 'bl' || dir === 'br' ? 'bottom' : null;
+    // Local edge signs in element coordinates before rotation:
+    //   dirX: -1 for left handle, +1 for right handle, 0 otherwise
+    //   dirY: -1 for top handle,  +1 for bottom handle, 0 otherwise
+    const dirX = (dir === 'l' || dir === 'tl' || dir === 'bl') ? -1
+               : (dir === 'r' || dir === 'tr' || dir === 'br') ? 1 : 0;
+    const dirY = (dir === 't' || dir === 'tl' || dir === 'tr') ? -1
+               : (dir === 'b' || dir === 'bl' || dir === 'br') ? 1 : 0;
+
+    // Rotate local handle vector (dirX, dirY) clockwise by rotSteps*90° to screen axes:
+    //   0°:   sx =  dirX, sy =  dirY
+    //   90°:  sx = -dirY, sy =  dirX
+    //   180°: sx = -dirX, sy = -dirY
+    //   270°: sx =  dirY, sy = -dirX
+    const sx = rotSteps === 1 ? -dirY : rotSteps === 2 ? -dirX : rotSteps === 3 ?  dirY : dirX;
+    const sy = rotSteps === 1 ?  dirX : rotSteps === 2 ? -dirY : rotSteps === 3 ? -dirX : dirY;
+    const xChangesW = (rotSteps % 2 === 0);
 
     const guides: SnapGuide[] = [];
+    const scPx = element.unitW === 'mm' ? scale * MM_PX : scale;
+    const scPy = element.unitH === 'mm' ? scale * MM_PX : scale;
+    const scXPos = element.unitX === 'mm' ? scale * MM_PX : scale;
+    const scYPos = element.unitY === 'mm' ? scale * MM_PX : scale;
 
-    if (xEdge) {
-      const edgePos = xEdge === 'left' ? elRect.left : elRect.right;
-      const tgt     = this._bestSnapTarget(edgePos, xTargets);
+    if (sx !== 0) {
+      const edgePos = sx < 0 ? elRect.left : elRect.right;
+      const tgt = this._bestSnapTarget(edgePos, xTargets);
       if (tgt !== null) {
-        // Same scale convention Element.ts's own resize handler already
-        // uses for this axis (derived from unitW, applied to both px and
-        // pw -- see its 'l'/'tl'/'bl' branch).
-        const scX        = element.unitW === 'mm' ? scale * MM_PX : scale;
-        const deltaUnits = (tgt - edgePos) / scX;
-        const newPw      = xEdge === 'left' ? element.pw - deltaUnits : element.pw + deltaUnits;
-        if (newPw >= MIN_SIZE) {
-          if (xEdge === 'left') element.px += deltaUnits;
-          element.pw = newPw;
+        const deltaScreen = tgt - edgePos;
+        const deltaDim = (sx > 0 ? deltaScreen : -deltaScreen) / (xChangesW ? scPx : scPy);
+        const curDim = xChangesW ? element.pw : element.ph;
+        const newDim = curDim + deltaDim;
+        if (newDim >= MIN_SIZE) {
+          const oldWpx = element.pw * (element.unitW === 'mm' ? MM_PX : 1);
+          const cxVpx = element.px * (element.unitX === 'mm' ? MM_PX : 1) + oldWpx / 2;
+          if (xChangesW) element.pw = newDim;
+          else element.ph = newDim;
+          const newWpx = element.pw * (element.unitW === 'mm' ? MM_PX : 1);
+          const newCxVpx = cxVpx + (deltaScreen / scale) / 2;
+          element.px = (newCxVpx - newWpx / 2) / (scXPos / scale);
           guides.push({ type: 'v', pct: (tgt - pageRect.left) / pageRect.width * 100 });
         }
       }
     }
 
-    if (yEdge) {
-      const edgePos = yEdge === 'top' ? elRect.top : elRect.bottom;
-      const tgt     = this._bestSnapTarget(edgePos, yTargets);
+    if (sy !== 0) {
+      const edgePos = sy < 0 ? elRect.top : elRect.bottom;
+      const tgt = this._bestSnapTarget(edgePos, yTargets);
       if (tgt !== null) {
-        const scY        = element.unitH === 'mm' ? scale * MM_PX : scale;
-        const deltaUnits = (tgt - edgePos) / scY;
-        const newPh      = yEdge === 'top' ? element.ph - deltaUnits : element.ph + deltaUnits;
-        if (newPh >= MIN_SIZE) {
-          if (yEdge === 'top') element.py += deltaUnits;
-          element.ph = newPh;
+        const deltaScreen = tgt - edgePos;
+        const deltaDim = (sy > 0 ? deltaScreen : -deltaScreen) / (xChangesW ? scPy : scPx);
+        const curDim = xChangesW ? element.ph : element.pw;
+        const newDim = curDim + deltaDim;
+        if (newDim >= MIN_SIZE) {
+          const oldHpx = element.ph * (element.unitH === 'mm' ? MM_PX : 1);
+          const cyVpx = element.py * (element.unitY === 'mm' ? MM_PX : 1) + oldHpx / 2;
+          if (xChangesW) element.ph = newDim;
+          else element.pw = newDim;
+          const newHpx = element.ph * (element.unitH === 'mm' ? MM_PX : 1);
+          const newCyVpx = cyVpx + (deltaScreen / scale) / 2;
+          element.py = (newCyVpx - newHpx / 2) / (scYPos / scale);
           guides.push({ type: 'h', pct: (tgt - pageRect.top) / pageRect.height * 100 });
         }
       }
@@ -555,6 +586,39 @@ export class SnapEngine {
       const r = sib.getBoundingClientRect();
       xTargets.push(r.left, r.right, (r.left + r.right) / 2);
       yTargets.push(r.top,  r.bottom, (r.top  + r.bottom) / 2);
+    });
+
+    // Include Album/Card grid slot edges, centers, and padded Polaroid chin centers
+    // (exclude any cell ancestor of `element` itself so a locked slot photo does
+    // not snap against its own enclosing box edges redundantly).
+    const ownCell = element.closest('.craftools-grid-cell');
+    page.querySelectorAll<HTMLElement>('.craftools-grid-cell').forEach(cell => {
+      if (cell === ownCell) return;
+      const r = cell.getBoundingClientRect();
+      xTargets.push(r.left, r.right, (r.left + r.right) / 2);
+      yTargets.push(r.top,  r.bottom, (r.top  + r.bottom) / 2);
+
+      const layer = cell.querySelector<HTMLElement>(':scope > .cell-content-layer');
+      if (layer) {
+        const cs = window.getComputedStyle(layer);
+        const pL = (parseFloat(cs.paddingLeft)   || 0) * scale;
+        const pR = (parseFloat(cs.paddingRight)  || 0) * scale;
+        const pT = (parseFloat(cs.paddingTop)    || 0) * scale;
+        const pB = (parseFloat(cs.paddingBottom) || 0) * scale;
+        if (pL > 1 || pR > 1 || pT > 1 || pB > 1) {
+          const iL = r.left   + pL;
+          const iR = r.right  - pR;
+          const iT = r.top    + pT;
+          const iB = r.bottom - pB;
+          if (iR > iL) xTargets.push(iL, iR, (iL + iR) / 2);
+          if (iB > iT) yTargets.push(iT, iB, (iT + iB) / 2);
+          // Asymmetric Polaroid chin strip centerbacks
+          if (pB > pT + 3) yTargets.push((iB + r.bottom) / 2);
+          if (pT > pB + 3) yTargets.push((r.top + iT) / 2);
+          if (pL > pR + 3) xTargets.push((r.left + iL) / 2);
+          if (pR > pL + 3) xTargets.push((iR + r.right) / 2);
+        }
+      }
     });
 
     return { xTargets, yTargets };

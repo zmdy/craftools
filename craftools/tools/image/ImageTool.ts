@@ -233,15 +233,43 @@ export class ImageTool extends BaseTool {
   }
 
   /** Copies the current meta state to a sibling element and re-applies it to the sibling's DOM. */
-  private static _pushMetaToSibling(sibling: HTMLElement & { _craftoolsMeta?: ImageMeta; contentArea?: HTMLElement }, meta: ImageMeta): void {
+  private static _pushMetaToSibling(
+    sibling: HTMLElement & { _craftoolsMeta?: ImageMeta; contentArea?: HTMLElement },
+    meta: ImageMeta,
+    sourceElement?: HTMLElement,
+  ): void {
+    const srcBaseRot  = sourceElement ? (parseFloat(sourceElement.dataset['slotBaseRot']  || '0') || 0) : 0;
+    const dstBaseRot  = parseFloat(sibling.dataset['slotBaseRot'] || '0') || 0;
+    const srcBaseZoom = sourceElement ? (parseFloat(sourceElement.dataset['slotBaseZoom'] || '1') || 1) : 1;
+    const dstBaseZoom = parseFloat(sibling.dataset['slotBaseZoom'] || '1') || 1;
+    const deltaRot    = dstBaseRot - srcBaseRot;
+
     if (sibling._craftoolsMeta !== meta) {
       if (!sibling._craftoolsMeta) sibling._craftoolsMeta = ImageTool.getDefaultMeta();
       Object.assign(sibling._craftoolsMeta, meta, { filters: { ...meta.filters } });
     }
     const sMeta = sibling._craftoolsMeta;
+    if (deltaRot !== 0) {
+      sMeta.rotation = (meta.rotation || 0) + deltaRot;
+      const normRot = ((Math.round(deltaRot / 90) % 4) + 4) % 4;
+      const px0 = meta.posX || 0;
+      const py0 = meta.posY || 0;
+      if (normRot === 1)      { sMeta.posX = -py0; sMeta.posY =  px0; }
+      else if (normRot === 2) { sMeta.posX = -px0; sMeta.posY = -py0; }
+      else if (normRot === 3) { sMeta.posX =  py0; sMeta.posY = -px0; }
+      if (srcBaseZoom > 0 && dstBaseZoom > 0) {
+        sMeta.zoom = parseFloat((((meta.zoom || 1) * dstBaseZoom) / srcBaseZoom).toFixed(2));
+      }
+      if (Math.round(Math.abs(sMeta.rotation) / 90) % 2 === 1) {
+        sMeta.objectFit = 'contain';
+      } else {
+        sMeta.objectFit = 'cover';
+      }
+    }
     const img = sibling.contentArea?.querySelector<HTMLImageElement>('img') ?? sibling.querySelector<HTMLImageElement>('img');
     if (img) {
       if (img.getAttribute('src') !== meta.src) img.src = meta.src;
+      img.style.objectFit = sMeta.objectFit;
       ImageTool._applyBlendMode(sibling, sMeta.blendMode);
       this._paintBorder(img, sMeta.borderWidth, sMeta.borderStyle, sMeta.borderColor);
       img.style.borderRadius   = `${sMeta.borderRadius || 0}px`;
@@ -270,7 +298,7 @@ export class ImageTool extends BaseTool {
    */
   private static _propagateToSiblings(element: HTMLElement, meta: ImageMeta): void {
     ImageTool._getLinkedSiblings(element).forEach(sibling => {
-      ImageTool._pushMetaToSibling(sibling, meta);
+      ImageTool._pushMetaToSibling(sibling, meta, element);
       sibling.style.zIndex = element.style.zIndex;
     });
   }
