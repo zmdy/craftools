@@ -16,6 +16,7 @@
 
 import { I18n } from '../settings/Translations.js';
 import { ToolRegistry } from './ToolRegistry';
+import { getMobileFooterTools, resolveManifestLabel } from './ToolManifest.js';
 import { PropertyRenderer } from './PropertyRenderer';
 import { tr } from './i18nLabel';
 import './MobileToolbar_Translations.js';
@@ -125,26 +126,15 @@ export class MobileToolbar {
     this.closeMiniPanel();
     this._updateScrollReserve();
 
-    // Was a hardcoded 5-tool + 3-action list -- most of the sidebar's tools
-    // (barcode, shape, icons, emoji, curved text, stamp, calendars, variable
-    // content, paper...) were simply unreachable from mobile. Every tool
-    // already has a fully-working `#pwa-sidebar-{key}` link in the desktop
-    // sidebar (`#sidenav-nav-list` in index.html) with click handlers in
-    // Editor.ts that already do the right thing per tool (direct
-    // tap-to-add, open a picker panel, or take over the panel for
-    // panel-only tools) -- and those handlers are NOT desktop-gated. So
-    // instead of re-implementing tool creation here (the old `_triggerTool`
-    // only special-cased 'imagem'/'qrcode'/'album' and silently mis-created
-    // a TextTool element for anything else), every tool button just proxy-
-    // clicks its real sidebar link. ToolRegistry is the single source of
-    // truth for which tools exist, so this list can never drift out of
-    // sync with the sidebar again.
-    const toolItems: FooterItem[] = ToolRegistry.all().map(def => ({
-      icon:      def.icon,
-      emojiIcon: def.emojiIcon,
-      iconImg:   def.iconImg,
-      label:     I18n.t(def.label) || def.label,
-      action:    () => document.querySelector<HTMLElement>(`#pwa-sidebar-${def.key}`)?.click(),
+    // Reads from TOOL_MANIFEST (lightweight metadata) instead of
+    // ToolRegistry.all() so lazily unloaded tools are still listed at boot.
+    // Every button proxy-clicks its real `#pwa-sidebar-{key}` entry.
+    const toolItems: FooterItem[] = getMobileFooterTools().map(item => ({
+      icon:      item.icon,
+      emojiIcon: item.emojiIcon,
+      iconImg:   item.iconImg,
+      label:     resolveManifestLabel(item, key => I18n.t(key)),
+      action:    () => document.getElementById(item.id)?.click(),
     }));
 
     const actionItems: FooterItem[] = [

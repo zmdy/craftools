@@ -43,6 +43,7 @@ import { VersionCheckEngine } from '../utils/VersionCheckEngine.js';
 import { SafeStorage } from '../utils/SafeStorage.js';
 import { PanelManager } from '../utils/PanelManager.js';
 import { PanelShell } from '../utils/PanelShell.js';
+import { renderClassicSidebarList } from '../utils/ToolManifest.js';
 import type { Craftools_Element } from './Element.js';
 // PdfExport, ImageExport and ProjectSerializer are intentionally NOT imported
 // statically here. All three are only ever used inside button-click callbacks
@@ -314,6 +315,11 @@ export class Craftools_Editor extends HTMLElement {
       </div>
     </div>
     `;
+
+    const sidenavList = document.getElementById('sidenav-nav-list');
+    if (sidenavList) {
+      renderClassicSidebarList(sidenavList, key => I18n.t(key));
+    }
 
     this.ctxBar = new CtxBar(this.querySelector('.craftools-app')!);
     this.bindEvents();
