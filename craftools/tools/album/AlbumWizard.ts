@@ -41,6 +41,7 @@ import { I18n } from '../../settings/Translations.js';
 import { Craftools_LayoutGrid, type AlbumBorderMode } from '../../utils/LayoutGrid.js';
 import { loadGridSizes } from '../../utils/ApiDataLoader.js';
 import { PropertyRenderer } from '../../utils/PropertyRenderer';
+import { PanelShell } from '../../utils/PanelShell.js';
 import { borderSection } from '../../utils/CommonSchema';
 import type { Section } from '../../types/PropertySchema';
 import { CellPanel } from './CellPanel.js';
@@ -161,13 +162,9 @@ type CraftoolsWindow = typeof window & {
 export class AlbumTool {
   static async setup(editor: HTMLElement, pageEl: HTMLElement): Promise<void> {
     const win = window as CraftoolsWindow;
-    const rightPanel = document.getElementById('right-panel');
-    const panelTitle = document.getElementById('panel-title');
-    const panelBody = document.getElementById('panel-body');
-    const defaultMenu = document.getElementById('panel-default-menu');
-    const closePanel = document.getElementById('close-panel');
+    const panelBody = PanelShell.getBody();
 
-    if (panelTitle) panelTitle.textContent = I18n.t('albumTool.panelTitle');
+    PanelShell.setTitle(I18n.t('albumTool.panelTitle'));
     (editor as unknown as { activePage?: HTMLElement | null }).activePage = pageEl;
 
     // ── State ──────────────────────────────────────────────────────────
@@ -979,28 +976,13 @@ export class AlbumTool {
               : cardManualQty;
             AlbumTool.processBusinessCard(editor, pageEl, selectedSize, selectedTemplate, cardPhoto, qty, smartFit, autoEnhanceAll);
           }
-          if (defaultMenu) defaultMenu.classList.remove('d-none');
-          if (panelBody) panelBody.classList.add('d-none');
-          if (closePanel) closePanel.classList.add('d-none');
-          if (panelTitle) panelTitle.textContent = '';
-          if (rightPanel) {
-            if (window.innerWidth <= 768) {
-              // Mobile: esconde a sidebar (era um modal)
-              rightPanel.classList.remove('panel-open');
-            } else {
-              // Desktop: recolhe para modo somente ícones
-              rightPanel.classList.add('sidenav-collapsed');
-              (rightPanel as HTMLElement).style.marginLeft = '';
-            }
-            rightPanel.classList.remove('mobile-modal-mode');
-          }
-          // Mobile: fecha o overlay ao processar o álbum
-          if (window.innerWidth <= 768) {
-            const sideOverlay = document.querySelector('.craftools-sidebar-overlay');
-            if (sideOverlay) sideOverlay.classList.remove('visible');
-            const menuIcon2 = document.getElementById('pwa-menu-icon');
-            if (menuIcon2) menuIcon2.textContent = 'menu';
-          }
+          PanelShell.close({
+            collapseOnDesktop: true,
+            hideOnMobile: true,
+            hideOverlay: true,
+            updateMenuIcon: true,
+            mobileOnlyChrome: true,
+          });
         });
       }
 
@@ -1170,25 +1152,7 @@ export class AlbumTool {
     };
 
     // ── Open panel immediately (before gridSizes API resolves) ────────────
-    if (defaultMenu) defaultMenu.classList.add('d-none');
-    if (panelBody) panelBody.classList.remove('d-none');
-    if (closePanel) closePanel.classList.remove('d-none');
-    if (rightPanel) {
-      rightPanel.classList.add('panel-open');
-      rightPanel.classList.remove('sidenav-collapsed');
-      rightPanel.style.removeProperty('width');
-      if (rightPanel.dataset.expandedWidth) rightPanel.style.width = rightPanel.dataset.expandedWidth;
-      if (window.innerWidth <= 768) rightPanel.classList.add('mobile-modal-mode');
-    }
-    const menuIcon = document.getElementById('pwa-menu-icon');
-    if (menuIcon && menuIcon.textContent !== 'close') {
-      menuIcon.textContent = 'close';
-    }
-    // Mobile: mostra o overlay para que tocar fora feche o painel
-    if (window.innerWidth <= 768) {
-      const sideOverlay = document.querySelector('.craftools-sidebar-overlay');
-      if (sideOverlay) sideOverlay.classList.add('visible');
-    }
+    PanelShell.open({ showOverlay: true });
 
     // Render initial panel (gridSizes still empty → template list shows loading spinner)
     renderPanel();

@@ -4,6 +4,7 @@ import { Notify } from '../../utils/Notify.js';
 import { renderColorPicker, cssFromValue, parseCssBackground, normalizeValue, type ColorPickerValue } from '../../utils/ColorPickerUI.js';
 import { PaperTool, PAPER_TYPES, PAPER_SIZES, THEMES, PaperThemes, type PaperMeta } from '../paper/PaperTool.js';
 import { PropertyRenderer } from '../../utils/PropertyRenderer.js';
+import { PanelShell } from '../../utils/PanelShell.js';
 import { MobileToolbar } from '../../utils/MobileToolbar.js';
 import { CropMarks, type CropMarksConfig, type CropMarksStyle } from '../../utils/CropMarks.js';
 import { PageGuideLines } from '../../utils/PageGuideLines.js';
@@ -390,14 +391,9 @@ export class PageTool {
   // that click always redirecting into the tool's own panel with no way to
   // reach page deletion. See CalendarTool.ts for the calling side.
   public static openPageSettings(editor: HTMLElement, pageEl: HTMLElement): void {
-        const rightPanel  = document.getElementById('right-panel');
-        const panelTitle  = document.getElementById('panel-title');
-        const panelBody   = document.getElementById('panel-body');
-        const defaultMenu = document.getElementById('panel-default-menu');
-        const closePanel  = document.getElementById('close-panel');
-        const panelLogo   = document.getElementById('panel-logo');
+        const panelBody = PanelShell.getBody();
 
-        if (panelTitle) panelTitle.textContent = I18n.t('pageTool.title');
+        PanelShell.setTitle(I18n.t('pageTool.title'));
         (editor as HTMLElement & { activePage: HTMLElement | null }).activePage = pageEl;
 
         // Parse current dimensions
@@ -648,28 +644,9 @@ export class PageTool {
         panelBody!.querySelector<HTMLButtonElement>('#delete-page-btn')!
           .addEventListener('click', () => { PageTool.deletePage(editor, pageEl); });
 
-        defaultMenu?.classList.add('d-none');
-        panelBody?.classList.remove('d-none');
-        closePanel?.classList.remove('d-none');
-        panelLogo?.classList.add('d-none');
-
         // Force the sidebar fully open even if it was left collapsed
-        // (icons-only) from a previous interaction. 'mobile-open' (the
-        // class this used to add) only affects `.craftools-sidebar`'s CSS,
-        // not `#right-panel` (which is `.sidenav-panel` and is instead
-        // driven by `.panel-open` / `.sidenav-collapsed`, per index.html's
-        // inline styles) -- so this never actually expanded a collapsed
-        // desktop panel. Every other panel-opening call site (Editor.ts's
-        // openPanelMenu, CalendarTool.ts, AlbumWizard.ts) uses this same
-        // add('panel-open') + remove('sidenav-collapsed') pair; this page
-        // click handler was the one path missing it.
-        rightPanel?.classList.add('panel-open');
-        rightPanel?.classList.remove('sidenav-collapsed');
-        if (rightPanel) {
-          rightPanel.style.removeProperty('width');
-          if (rightPanel.dataset.expandedWidth) rightPanel.style.width = rightPanel.dataset.expandedWidth;
-        }
-        if (window.innerWidth <= 768) rightPanel?.classList.add('mobile-modal-mode');
+        // (icons-only) from a previous interaction.
+        PanelShell.open({ updateMenuIcon: false });
         // Swap the footer for the page-thumbnail strip while this page's
         // panel is open -- runs on every device: desktop's #footerNav is
         // the same fixed bottom bar (see MobileToolbar.showPageMode()'s
@@ -700,16 +677,7 @@ export class PageTool {
     }
     pageEl.remove();
 
-    const defaultMenu = document.getElementById('panel-default-menu');
-    const panelBody   = document.getElementById('panel-body');
-    const closePanel  = document.getElementById('close-panel');
-    const panelLogo   = document.getElementById('panel-logo');
-    const panelTitle  = document.getElementById('panel-title');
-    defaultMenu?.classList.remove('d-none');
-    panelBody?.classList.add('d-none');
-    closePanel?.classList.add('d-none');
-    panelLogo?.classList.remove('d-none');
-    if (panelTitle) panelTitle.textContent = '';
+    PanelShell.close();
     (editor as HTMLElement & { activePage: HTMLElement | null }).activePage = null;
 
     // The deleted page's own settings panel was the thing driving the

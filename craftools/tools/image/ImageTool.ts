@@ -10,6 +10,7 @@
 import { BaseTool } from '../BaseTool';
 import { ToolRegistry } from '../../utils/ToolRegistry';
 import { PropertyRenderer } from '../../utils/PropertyRenderer';
+import { PanelShell } from '../../utils/PanelShell.js';
 import { borderSection, radiusSection, zIndexSection, backgroundSection, contentAlignSection } from '../../utils/CommonSchema';
 import { ImageFilters } from './ImageFilters.js';
 import { ImageTransform } from './ImageTransform.js';
@@ -338,21 +339,17 @@ export class ImageTool extends BaseTool {
   }
 
   private static _refreshPanelIfShowing(element: HTMLElement): void {
-    const panelBody = document.getElementById('panel-body') as (HTMLElement & { _ctRenderedElement?: HTMLElement }) | null;
-    if (panelBody && panelBody._ctRenderedElement === element) {
+    PanelShell.refreshIfShowing(element, panelBody => {
       this.renderPropertiesPanel(panelBody, element);
-    }
+    });
   }
 
   /** Ctx-bar "AI" button: brings the panel's AI tab into view for `element`. */
   private static _openAiSection(element: HTMLElement): void {
-    const panelBody = document.getElementById('panel-body') as (HTMLElement & { _ctRenderedElement?: HTMLElement }) | null;
+    const panelBody = PanelShell.getBody();
     if (!panelBody) return;
 
-    const rightPanel = document.getElementById('right-panel');
-    rightPanel?.classList.add('panel-open');
-    rightPanel?.classList.remove('sidenav-collapsed');
-    panelBody.classList.remove('d-none');
+    PanelShell.open({ mobileModal: false, updateMenuIcon: false, restoreWidth: false });
 
     // "Panel shortcuts" mode shows exactly one section: make it this one.
     if (AppSettings.get('ctxBarPanelMode') === 'panelShortcuts') {

@@ -24,6 +24,7 @@ import { PageTool } from '../page/PageTool.js';
 import { ToolRegistry } from '../../utils/ToolRegistry';
 import { AppSettings } from '../../utils/AppSettings.js';
 import { PropertyRenderer } from '../../utils/PropertyRenderer';
+import { PanelShell } from '../../utils/PanelShell.js';
 import { FieldRegistry } from '../../utils/FieldRegistry';
 import { calendarStyleSections, quickStyleSection } from '../../utils/CalendarStyleSchema';
 import { CALENDAR_THEME_KEY_PATHS, getThemePath, applyCalendarStyleChange, deriveQuickStyleState } from '../../utils/CalendarThemeKeyPaths';
@@ -113,12 +114,8 @@ type EditorEl = HTMLElement & {
 export class CalendarTool {
 
   public static setup(editor: HTMLElement, targetPage?: HTMLElement): void {
-    const panelTitle  = document.getElementById('panel-title');
-    const panelBody   = document.getElementById('panel-body');
-    const defaultMenu = document.getElementById('panel-default-menu');
-    const closePanel  = document.getElementById('close-panel');
-    const rightPanel  = document.getElementById('right-panel');
-    if (panelTitle) panelTitle.textContent = c('panelTitle');
+    const panelBody = PanelShell.getBody();
+    PanelShell.setTitle(c('panelTitle'));
     if (!panelBody) return;
 
     // Reveal the panel body / hide the default sidebar menu -- matches
@@ -129,18 +126,7 @@ export class CalendarTool {
     // directly) left panelBody's real content built correctly but hidden
     // behind the still-visible default menu -- the title changed while the
     // body underneath looked untouched.
-    if (defaultMenu) defaultMenu.classList.add('d-none');
-    if (panelBody)   panelBody.classList.remove('d-none');
-    if (closePanel)  closePanel.classList.remove('d-none');
-    if (rightPanel) {
-      rightPanel.classList.add('panel-open');
-      rightPanel.classList.remove('sidenav-collapsed');
-      rightPanel.style.removeProperty('width');
-      if (rightPanel.dataset.expandedWidth) rightPanel.style.width = rightPanel.dataset.expandedWidth;
-      if (window.innerWidth <= 768) rightPanel.classList.add('mobile-modal-mode');
-    }
-    const menuIcon = document.getElementById('pwa-menu-icon');
-    if (menuIcon && menuIcon.textContent !== 'close') menuIcon.textContent = 'close';
+    PanelShell.open();
 
     const ed = editor as EditorEl;
 

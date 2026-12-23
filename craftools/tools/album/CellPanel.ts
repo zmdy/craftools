@@ -7,6 +7,7 @@
 import { CellBackground, type CellState } from './CellBackground.js';
 import { I18n }        from '../../settings/Translations.js';
 import { PanelUI, type TabOption } from '../../utils/PanelUI.js';
+import { PanelShell } from '../../utils/PanelShell.js';
 import './CellPanel_Translations.js';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -47,18 +48,16 @@ export class CellPanel {
    * Abre o painel direito para editar uma grid cell (método legado/compatibilidade).
    */
   static open(editor: HTMLElement, cellEl: HTMLElement): void {
-    const rightPanel = editor.querySelector<HTMLElement>('#right-panel');
-    const panelTitle = editor.querySelector<HTMLElement>('#panel-title');
-    const panelBody  = editor.querySelector<HTMLElement>('#panel-body');
-    if (!rightPanel || !panelTitle || !panelBody) return;
+    const panelBody = PanelShell.getBody();
+    if (!panelBody) return;
 
     // If the clicked element is a photostrip slot, resolve to the stripe container
     const targetCell = cellEl.closest<HTMLElement>('.craftools-grid-cell') || cellEl;
 
-    panelTitle.textContent = targetCell.dataset['isPhotostrip']
+    PanelShell.setTitle(targetCell.dataset['isPhotostrip']
       ? I18n.t('cellPanel.editStrip')
-      : I18n.t('cellPanel.editCell');
-    rightPanel.classList.remove('hidden');
+      : I18n.t('cellPanel.editCell'));
+    PanelShell.open({ updateMenuIcon: false, restoreWidth: false });
 
     // Destacar célula selecionada
     editor.querySelectorAll<HTMLElement>('.craftools-grid-cell.cell-selected')
