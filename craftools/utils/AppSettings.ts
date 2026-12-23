@@ -18,8 +18,9 @@ import { DEFAULT_ENHANCE_PROFILE, type EnhanceProfile } from './ImageEnhancer.js
 import { DEFAULT_DPI_THRESHOLDS, type DpiThresholds } from './ImageQuality.js';
 
 export type WeekStart = 'sunday' | 'monday';
-export type UiLayoutMode = 'classic' | 'split';
+export type UiLayoutMode = 'classic' | 'split' | 'floating';
 export type UiThemePalette = 'orange' | 'indigo';
+export type UiSurfaceStyle = 'glass-grid' | 'glass-clean';
 
 export interface AppSettingsData {
   // Text/title tools
@@ -61,6 +62,7 @@ export interface AppSettingsData {
   // Shell layout & visual theme palette
   uiLayout: UiLayoutMode;
   uiTheme: UiThemePalette;
+  uiSurface: UiSurfaceStyle;
 
   // Image Auto-Enhancer Profile & Reference Data
   autoEnhanceProfile: EnhanceProfile;
@@ -89,6 +91,7 @@ const DEFAULTS: AppSettingsData = {
   allowMultipleAccordions: true,
   uiLayout: 'classic',
   uiTheme: 'orange',
+  uiSurface: 'glass-grid',
   autoEnhanceProfile: { ...DEFAULT_ENHANCE_PROFILE },
   autoEnhanceReferences: [],
   dpiQualityThresholds: { ...DEFAULT_DPI_THRESHOLDS },
@@ -159,6 +162,7 @@ class _AppSettings {
     win.craftoolsAutoSnap = s.defaultSnapEnabled;
     win.craftoolsAutoSnapAlign = s.defaultSnapAlign;
     document.documentElement.setAttribute('data-ui-theme', s.uiTheme);
+    document.documentElement.setAttribute('data-ui-surface', s.uiSurface);
   }
 }
 

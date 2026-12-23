@@ -30,7 +30,7 @@
 
 import { I18n } from '../../settings/Translations.js';
 import { PanelShell } from '../../utils/PanelShell.js';
-import { SplitSidebarUI } from '../../ui/SplitSidebarUI.js';
+import { applyUiFromSettings } from '../../ui/UiLayoutManager.js';
 import { AppSettings, type AppSettingsData } from '../../utils/AppSettings.js';
 import { IconLibrary } from '../../utils/IconLibrary.js';
 import { ToolRegistry } from '../../utils/ToolRegistry.js';
@@ -107,7 +107,7 @@ export class SettingsTool {
     resetBtn.addEventListener('click', () => {
       AppSettings.resetAll();
       AppSettings.applyRuntimeDefaults();
-      SplitSidebarUI.syncFromSettings();
+      applyUiFromSettings();
       ImageEnhancer.clearCache();
       SettingsTool._render(panelBody);
     });
@@ -450,6 +450,7 @@ export class SettingsTool {
       allowMultipleAccordions: cur.allowMultipleAccordions,
       uiLayout:        cur.uiLayout,
       uiTheme:         cur.uiTheme,
+      uiSurface:       cur.uiSurface,
       iconPack:        cur.defaultIconPack,
     };
   }
@@ -511,9 +512,15 @@ export class SettingsTool {
         AppSettings.set({ allowMultipleAccordions: Boolean(value) });
         break;
       case 'uiLayout': {
-        const uiLayout = value === 'split' ? 'split' : 'classic';
+        const uiLayout = value === 'split' || value === 'floating' ? value : 'classic';
         AppSettings.set({ uiLayout });
-        SplitSidebarUI.syncFromSettings();
+        applyUiFromSettings();
+        break;
+      }
+      case 'uiSurface': {
+        const uiSurface = value === 'glass-clean' ? 'glass-clean' : 'glass-grid';
+        AppSettings.set({ uiSurface });
+        document.documentElement.setAttribute('data-ui-surface', uiSurface);
         break;
       }
       case 'uiTheme': {
@@ -543,8 +550,16 @@ export class SettingsTool {
             type: 'pill-group', key: 'uiLayout', label: s('fieldUiLayout'), i18nKey: 'settingsTool.fieldUiLayout',
             direction: 'vertical',
             options: [
-              { value: 'classic', label: s('uiLayoutClassic'), i18nKey: 'settingsTool.uiLayoutClassic', icon: 'view_sidebar' },
-              { value: 'split',   label: s('uiLayoutSplit'),   i18nKey: 'settingsTool.uiLayoutSplit',   icon: 'vertical_split' },
+              { value: 'classic',  label: s('uiLayoutClassic'),  i18nKey: 'settingsTool.uiLayoutClassic',  icon: 'view_sidebar' },
+              { value: 'split',    label: s('uiLayoutSplit'),    i18nKey: 'settingsTool.uiLayoutSplit',    icon: 'vertical_split' },
+              { value: 'floating', label: s('uiLayoutFloating'), i18nKey: 'settingsTool.uiLayoutFloating', icon: 'layers' },
+            ],
+          },
+          {
+            type: 'pill-group', key: 'uiSurface', label: s('fieldUiSurface'), i18nKey: 'settingsTool.fieldUiSurface',
+            options: [
+              { value: 'glass-grid',  label: s('uiSurfaceGlassGrid'),  i18nKey: 'settingsTool.uiSurfaceGlassGrid',  icon: 'grid_4x4' },
+              { value: 'glass-clean', label: s('uiSurfaceGlassClean'), i18nKey: 'settingsTool.uiSurfaceGlassClean', icon: 'blur_on' },
             ],
           },
           {
