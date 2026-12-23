@@ -1,4 +1,5 @@
 import { BaseTool } from '../BaseTool';
+import { PanelShell } from '../../utils/PanelShell.js';
 import { ToolRegistry } from '../../utils/ToolRegistry';
 import { PropertyRenderer } from '../../utils/PropertyRenderer';
 import { zIndexSection } from '../../utils/CommonSchema';
@@ -470,7 +471,7 @@ export class MiniCalendarTool extends BaseTool {
           const st = PropertyRenderer._readState(element);
           for (const targetKey of QUICK_STYLE_TARGETS[key] ?? []) st[targetKey] = value;
           element.dataset.ctState = JSON.stringify(st);
-          const panelBody = document.getElementById('panel-body');
+          const panelBody = PanelShell.getBody();
           if (panelBody) this.renderPropertiesPanel(panelBody, element);
         }
       } else if (key.startsWith('highlight')) {

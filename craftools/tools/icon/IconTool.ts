@@ -7,6 +7,7 @@
  */
 
 import { BaseTool } from '../BaseTool';
+import { PanelShell } from '../../utils/PanelShell.js';
 import { ToolRegistry } from '../../utils/ToolRegistry';
 import { PropertyRenderer } from '../../utils/PropertyRenderer';
 import { zIndexSection } from '../../utils/CommonSchema';
@@ -323,10 +324,9 @@ export class IconTool extends BaseTool {
         icon: 'published_with_changes',
         label: I18n.t('iconTool.changeIcon'),
         command: (element: HTMLElement) => {
-          const panelTitle = document.getElementById('panel-title');
-          const panelBody  = document.getElementById('panel-body');
+          const panelBody = PanelShell.getBody();
           if (!panelBody) return;
-          if (panelTitle) panelTitle.textContent = I18n.t('iconTool.pickerTitle');
+          PanelShell.setTitle(I18n.t('iconTool.pickerTitle'));
           // `editor` (2nd param) is only read by renderPickerPanel()'s
           // "create a brand-new element" branch -- unused whenever
           // `targetElement` (3rd param) is passed, as it is here, so
@@ -338,7 +338,7 @@ export class IconTool extends BaseTool {
             // rebuilds cleanly instead of appending its sections after the
             // stale picker markup.
             panelBody.innerHTML = '';
-            if (panelTitle) panelTitle.textContent = I18n.t('iconTool.panelTitle');
+            PanelShell.setTitle(I18n.t('iconTool.panelTitle'));
             IconTool.renderPropertiesPanel(panelBody, element);
           });
         },

@@ -1,4 +1,5 @@
 import { BaseTool } from '../BaseTool';
+import { PanelShell } from '../../utils/PanelShell.js';
 import { ToolRegistry } from '../../utils/ToolRegistry';
 import { PropertyRenderer } from '../../utils/PropertyRenderer';
 import { borderSection, radiusSection, variableBindingSection, backgroundSection } from '../../utils/CommonSchema';
@@ -568,7 +569,7 @@ export class QRCodeTool extends BaseTool {
     // fast path, which only ever ADDS/updates field wrappers -- it never
     // removes one for a field that just became hidden.
     if (key === 'payloadType') {
-      const panelBody = document.getElementById('panel-body');
+      const panelBody = PanelShell.getBody();
       if (panelBody) {
         panelBody.innerHTML = '';
         QRCodeTool.renderPropertiesPanel(panelBody, element);

@@ -3,6 +3,7 @@
  * State stored in CSS styles (same pattern as TextTool).
  */
 import { BaseTool } from '../BaseTool';
+import { PanelShell } from '../../utils/PanelShell.js';
 import { ToolRegistry } from '../../utils/ToolRegistry';
 import { PropertyRenderer } from '../../utils/PropertyRenderer';
 import { borderSection, radiusSection, zIndexSection, variableBindingSection, backgroundSection, contentAlignSection, fontStyleField } from '../../utils/CommonSchema';
@@ -909,7 +910,7 @@ export class VariableContentTool extends BaseTool {
       if (content) VariableContentTool._applyVariablePreview(element, content, binding);
       // Re-render property panel when toggling useLettering so hidden fields show/hide immediately
       if (key === 'useLettering') {
-        const panelBody = document.getElementById('panel-body');
+        const panelBody = PanelShell.getBody();
         if (panelBody) this.renderPropertiesPanel(panelBody, element);
       }
     }

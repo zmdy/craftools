@@ -26,6 +26,7 @@
  */
 
 import { BaseTool } from '../BaseTool';
+import { PanelShell } from '../../utils/PanelShell.js';
 import { ToolRegistry } from '../../utils/ToolRegistry';
 import { PropertyRenderer } from '../../utils/PropertyRenderer';
 import { zIndexSection, fontStyleField } from '../../utils/CommonSchema';
@@ -893,10 +894,9 @@ export class TableTool extends BaseTool {
           // template and clears dataset.ctState -- re-render the WHOLE
           // panel so the Typography section's color fields pick up those
           // fresh values instead of showing stale ones.
-          const panelBody = document.getElementById('panel-body') as (HTMLElement & { _ctRenderedElement?: HTMLElement }) | null;
-          if (panelBody && panelBody._ctRenderedElement === element) {
+          PanelShell.refreshIfShowing(element, panelBody => {
             TableTool.renderPropertiesPanel(panelBody, element);
-          }
+          });
         });
         wrap.appendChild(btn);
       });
@@ -912,10 +912,9 @@ export class TableTool extends BaseTool {
         icon: 'published_with_changes',
         label: I18n.t('tableTool.changeTemplate'),
         command: (element: HTMLElement) => {
-          const panelTitle = document.getElementById('panel-title');
-          const panelBody  = document.getElementById('panel-body');
+          const panelBody = PanelShell.getBody();
           if (!panelBody) return;
-          if (panelTitle) panelTitle.textContent = I18n.t('tableTool.pickerTitle');
+          PanelShell.setTitle(I18n.t('tableTool.pickerTitle'));
           TableTool.renderPickerPanel(panelBody, element, element as TableElement, () => {
             panelBody.innerHTML = '';
             TableTool.renderPropertiesPanel(panelBody, element);

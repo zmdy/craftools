@@ -7,6 +7,7 @@
  */
 
 import { BaseTool } from '../BaseTool';
+import { PanelShell } from '../../utils/PanelShell.js';
 import { ToolRegistry } from '../../utils/ToolRegistry';
 import { PropertyRenderer } from '../../utils/PropertyRenderer';
 import { zIndexSection, flipAlternateSection } from '../../utils/CommonSchema';
@@ -713,10 +714,9 @@ export class ShapeTool extends BaseTool {
         icon: 'published_with_changes',
         label: I18n.t('shapeTool.changeShape'),
         command: (element: HTMLElement) => {
-          const panelTitle = document.getElementById('panel-title');
-          const panelBody  = document.getElementById('panel-body');
+          const panelBody = PanelShell.getBody();
           if (!panelBody) return;
-          if (panelTitle) panelTitle.textContent = I18n.t('shapeTool.pickerTitle');
+          PanelShell.setTitle(I18n.t('shapeTool.pickerTitle'));
           // `editor` (2nd param) is only read by renderPickerPanel()'s
           // "create a brand-new element" branch -- unused whenever
           // `targetElement` (3rd param) is passed, as it is here, so
@@ -728,7 +728,7 @@ export class ShapeTool extends BaseTool {
             // rebuilds cleanly instead of appending its sections after the
             // stale picker grid markup.
             panelBody.innerHTML = '';
-            if (panelTitle) panelTitle.textContent = I18n.t('shapeTool.panelTitle');
+            PanelShell.setTitle(I18n.t('shapeTool.panelTitle'));
             ShapeTool.renderPropertiesPanel(panelBody, element);
           });
         },
@@ -809,10 +809,9 @@ export class ShapeTool extends BaseTool {
    * would.
    */
   private static _refreshPanelIfShowing(element: HTMLElement): void {
-    const panelBody = document.getElementById('panel-body') as (HTMLElement & { _ctRenderedElement?: HTMLElement }) | null;
-    if (panelBody && panelBody._ctRenderedElement === element) {
+    PanelShell.refreshIfShowing(element, panelBody => {
       ShapeTool.renderPropertiesPanel(panelBody, element);
-    }
+    });
   }
 
   /**

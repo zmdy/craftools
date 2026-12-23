@@ -11,6 +11,7 @@
  */
 
 import { BaseTool } from '../BaseTool';
+import { PanelShell } from '../../utils/PanelShell.js';
 import { ToolRegistry } from '../../utils/ToolRegistry';
 import { PropertyRenderer } from '../../utils/PropertyRenderer';
 import { formaSection, sizePositionSection, pageAlignSection, contentAlignSection, backgroundSection, fontStyleField, textEffectsSection } from '../../utils/CommonSchema';
@@ -749,10 +750,9 @@ export class TextTool extends BaseTool {
    * values, instead of only reflecting on the next unrelated re-render.
    */
   private static _refreshPanelIfShowing(element: HTMLElement): void {
-    const panelBody = document.getElementById('panel-body') as (HTMLElement & { _ctRenderedElement?: HTMLElement }) | null;
-    if (panelBody && panelBody._ctRenderedElement === element) {
+    PanelShell.refreshIfShowing(element, panelBody => {
       this.renderPropertiesPanel(panelBody, element);
-    }
+    });
   }
 }
 
