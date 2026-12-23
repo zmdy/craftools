@@ -30,6 +30,7 @@
 
 import { I18n } from '../../settings/Translations.js';
 import { PanelShell } from '../../utils/PanelShell.js';
+import { SplitSidebarUI } from '../../ui/SplitSidebarUI.js';
 import { AppSettings, type AppSettingsData } from '../../utils/AppSettings.js';
 import { IconLibrary } from '../../utils/IconLibrary.js';
 import { ToolRegistry } from '../../utils/ToolRegistry.js';
@@ -106,6 +107,7 @@ export class SettingsTool {
     resetBtn.addEventListener('click', () => {
       AppSettings.resetAll();
       AppSettings.applyRuntimeDefaults();
+      SplitSidebarUI.syncFromSettings();
       ImageEnhancer.clearCache();
       SettingsTool._render(panelBody);
     });
@@ -446,6 +448,8 @@ export class SettingsTool {
       ctxBarMode:      cur.ctxBarMode,
       ctxBarPanelMode: cur.ctxBarPanelMode,
       allowMultipleAccordions: cur.allowMultipleAccordions,
+      uiLayout:        cur.uiLayout,
+      uiTheme:         cur.uiTheme,
       iconPack:        cur.defaultIconPack,
     };
   }
@@ -506,6 +510,18 @@ export class SettingsTool {
       case 'allowMultipleAccordions':
         AppSettings.set({ allowMultipleAccordions: Boolean(value) });
         break;
+      case 'uiLayout': {
+        const uiLayout = value === 'split' ? 'split' : 'classic';
+        AppSettings.set({ uiLayout });
+        SplitSidebarUI.syncFromSettings();
+        break;
+      }
+      case 'uiTheme': {
+        const uiTheme = value === 'indigo' ? 'indigo' : 'orange';
+        AppSettings.set({ uiTheme });
+        document.documentElement.setAttribute('data-ui-theme', uiTheme);
+        break;
+      }
       case 'iconPack':
         AppSettings.set({ defaultIconPack: String(value) });
         break;
@@ -518,6 +534,28 @@ export class SettingsTool {
     const packs: AnyRec[] = (IconLibrary as unknown as AnyRec).getPacks();
 
     return [
+      {
+        section: s('sectionInterface'),
+        i18nKey: 'settingsTool.sectionInterface',
+        icon: 'dashboard',
+        fields: [
+          {
+            type: 'pill-group', key: 'uiLayout', label: s('fieldUiLayout'), i18nKey: 'settingsTool.fieldUiLayout',
+            direction: 'vertical',
+            options: [
+              { value: 'classic', label: s('uiLayoutClassic'), i18nKey: 'settingsTool.uiLayoutClassic', icon: 'view_sidebar' },
+              { value: 'split',   label: s('uiLayoutSplit'),   i18nKey: 'settingsTool.uiLayoutSplit',   icon: 'vertical_split' },
+            ],
+          },
+          {
+            type: 'pill-group', key: 'uiTheme', label: s('fieldUiTheme'), i18nKey: 'settingsTool.fieldUiTheme',
+            options: [
+              { value: 'orange', label: s('uiThemeOrange'), i18nKey: 'settingsTool.uiThemeOrange', icon: 'palette' },
+              { value: 'indigo', label: s('uiThemeIndigo'), i18nKey: 'settingsTool.uiThemeIndigo', icon: 'palette' },
+            ],
+          },
+        ],
+      },
       {
         section: s('sectionText'),
         i18nKey: 'settingsTool.sectionText',

@@ -7,6 +7,14 @@ I18n.addTranslations('settingsTool', {
     "pt-br": {
         panelTitle: "Configurações",
 
+        sectionInterface: "Interface e Aparência",
+        fieldUiLayout: "Layout do editor",
+        uiLayoutClassic: "Clássico (barra única)",
+        uiLayoutSplit: "Barra dupla (ferramentas à esquerda, propriedades à direita)",
+        fieldUiTheme: "Paleta de destaque",
+        uiThemeOrange: "Laranja",
+        uiThemeIndigo: "Índigo",
+
         sectionText: "Texto e Título",
         fieldFont: "Fonte padrão",
         fieldFontSize: "Tamanho padrão",
@@ -61,6 +69,14 @@ I18n.addTranslations('settingsTool', {
     "en": {
         panelTitle: "Settings",
 
+        sectionInterface: "Interface & Appearance",
+        fieldUiLayout: "Editor layout",
+        uiLayoutClassic: "Classic (single sidebar)",
+        uiLayoutSplit: "Split (tools left, properties right)",
+        fieldUiTheme: "Accent palette",
+        uiThemeOrange: "Orange",
+        uiThemeIndigo: "Indigo",
+
         sectionText: "Text & Title",
         fieldFont: "Default font",
         fieldFontSize: "Default size",
@@ -114,6 +130,14 @@ I18n.addTranslations('settingsTool', {
     },
     "es": {
         panelTitle: "Configuración",
+
+        sectionInterface: "Interfaz y Apariencia",
+        fieldUiLayout: "Diseño del editor",
+        uiLayoutClassic: "Clásico (barra única)",
+        uiLayoutSplit: "Doble barra (herramientas a la izquierda, propiedades a la derecha)",
+        fieldUiTheme: "Paleta de acento",
+        uiThemeOrange: "Naranja",
+        uiThemeIndigo: "Índigo",
 
         sectionText: "Texto y Título",
         fieldFont: "Fuente predeterminada",
