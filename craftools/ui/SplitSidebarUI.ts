@@ -195,6 +195,60 @@ function getSplitPanelAdapter(): PanelShellAdapter {
   };
 }
 
+export function mountSharedToolRail(): {
+  rail: HTMLElement;
+  emptyEl: HTMLElement;
+  rightPanel: HTMLElement;
+  panelContainer: HTMLElement;
+  defaultMenu: HTMLElement;
+  panelBody: HTMLElement | null;
+} | null {
+  const layoutWrap = document.querySelector<HTMLElement>('.main-layout-wrapper');
+  const rightPanel = document.getElementById('right-panel');
+  const panelContainer = rightPanel?.querySelector<HTMLElement>('.craftools-panel-body-container');
+  const defaultMenu = document.getElementById('panel-default-menu');
+  const panelBody = document.getElementById('panel-body');
+
+  if (!layoutWrap || !rightPanel || !panelContainer || !defaultMenu) {
+    return null;
+  }
+
+  let rail = document.getElementById(RAIL_ID);
+  if (!rail) {
+    rail = document.createElement('aside');
+    rail.id = RAIL_ID;
+    rail.className = 'ct-split-rail';
+    rail.setAttribute('aria-label', 'Ferramentas');
+    layoutWrap.insertBefore(rail, layoutWrap.firstChild);
+  }
+
+  let emptyEl = document.getElementById(EMPTY_STATE_ID);
+  if (!emptyEl) {
+    emptyEl = document.createElement('div');
+    emptyEl.id = EMPTY_STATE_ID;
+    emptyEl.className = 'ct-split-empty';
+    panelContainer.appendChild(emptyEl);
+  }
+
+  return { rail, emptyEl, rightPanel, panelContainer, defaultMenu, panelBody };
+}
+
+export function unmountSharedToolRail(): void {
+  const rightPanel = document.getElementById('right-panel');
+  const panelContainer = rightPanel?.querySelector<HTMLElement>('.craftools-panel-body-container');
+  const defaultMenu = document.getElementById('panel-default-menu');
+  const panelBody = document.getElementById('panel-body');
+  const rail = document.getElementById(RAIL_ID);
+  const emptyEl = document.getElementById(EMPTY_STATE_ID);
+
+  if (panelContainer && defaultMenu && defaultMenu.parentElement !== panelContainer) {
+    panelContainer.insertBefore(defaultMenu, panelBody ?? panelContainer.firstChild);
+  }
+
+  rail?.remove();
+  emptyEl?.remove();
+}
+
 export class SplitSidebarUI extends BaseUI {
   private static _active = false;
   private static _resizeBound = false;
@@ -209,8 +263,9 @@ export class SplitSidebarUI extends BaseUI {
    * boot, on language changes, and live when the user flips settings.
    */
   static syncFromSettings(): void {
-    const { uiLayout, uiTheme } = AppSettings.getAll();
+    const { uiLayout, uiTheme, uiSurface } = AppSettings.getAll();
     document.documentElement.setAttribute('data-ui-theme', uiTheme);
+    document.documentElement.setAttribute('data-ui-surface', uiSurface);
 
     if (uiLayout === 'split') {
       this.activate();
@@ -221,36 +276,12 @@ export class SplitSidebarUI extends BaseUI {
 
   /** Activates the dual-sidebar split layout (left tool rail + right properties panel). */
   static activate(): void {
-    const layoutWrap = document.querySelector<HTMLElement>('.main-layout-wrapper');
-    const rightPanel = document.getElementById('right-panel');
-    const panelContainer = rightPanel?.querySelector<HTMLElement>('.craftools-panel-body-container');
-    const defaultMenu = document.getElementById('panel-default-menu');
-    const panelBody = document.getElementById('panel-body');
-
     document.documentElement.setAttribute('data-ui-layout', 'split');
 
-    if (!layoutWrap || !rightPanel || !panelContainer || !defaultMenu) {
-      return;
-    }
+    const mounted = mountSharedToolRail();
+    if (!mounted) return;
+    const { rail, emptyEl, rightPanel, panelContainer, defaultMenu, panelBody } = mounted;
 
-    // Create left rail container once
-    let rail = document.getElementById(RAIL_ID);
-    if (!rail) {
-      rail = document.createElement('aside');
-      rail.id = RAIL_ID;
-      rail.className = 'ct-split-rail';
-      rail.setAttribute('aria-label', 'Ferramentas');
-      layoutWrap.insertBefore(rail, layoutWrap.firstChild);
-    }
-
-    // Create empty-state inspector placeholder once
-    let emptyEl = document.getElementById(EMPTY_STATE_ID);
-    if (!emptyEl) {
-      emptyEl = document.createElement('div');
-      emptyEl.id = EMPTY_STATE_ID;
-      emptyEl.className = 'ct-split-empty';
-      panelContainer.appendChild(emptyEl);
-    }
     this._updateEmptyStateCopy(emptyEl);
 
     // Move live tool menu to the left rail on desktop, back into #right-panel on mobile
@@ -263,7 +294,7 @@ export class SplitSidebarUI extends BaseUI {
     PanelShell.setAdapter(getSplitPanelAdapter());
 
     // Ensure right panel is ready & not stuck in classic collapsed 68px width
-    rightPanel.classList.remove('sidenav-collapsed');
+    rightPanel.classList.remove('sidenav-collapsed', 'ct-float-closed');
     rightPanel.classList.add('panel-open');
     rightPanel.style.marginLeft = '';
     if (rightPanel.style.width === '68px') {
@@ -294,31 +325,33 @@ export class SplitSidebarUI extends BaseUI {
   /** Restores the classic single-sidebar PWA layout cleanly. */
   static deactivate(): void {
     const rightPanel = document.getElementById('right-panel');
-    const panelContainer = rightPanel?.querySelector<HTMLElement>('.craftools-panel-body-container');
     const defaultMenu = document.getElementById('panel-default-menu');
     const panelBody = document.getElementById('panel-body');
-    const rail = document.getElementById(RAIL_ID);
-    const emptyEl = document.getElementById(EMPTY_STATE_ID);
 
     document.documentElement.setAttribute('data-ui-layout', 'classic');
 
-    // Return the live tool menu to #right-panel before removing the rail
-    if (panelContainer && defaultMenu && defaultMenu.parentElement !== panelContainer) {
-      panelContainer.insertBefore(defaultMenu, panelBody ?? panelContainer.firstChild);
-    }
-
-    rail?.remove();
-    emptyEl?.remove();
-
+    unmountSharedToolRail();
     PanelShell.resetAdapter();
 
     if (rightPanel) {
-      rightPanel.classList.remove('ct-split-props-hidden');
+      rightPanel.classList.remove('ct-split-props-hidden', 'ct-float-closed');
       const hasOpenTool = panelBody && !panelBody.classList.contains('d-none') && panelBody.children.length > 0;
       if (defaultMenu) defaultMenu.classList.toggle('d-none', !!hasOpenTool);
     }
 
     this._active = false;
+  }
+
+  static placeMenuForViewport(
+    rail: HTMLElement,
+    panelContainer: HTMLElement,
+    defaultMenu: HTMLElement,
+  ): void {
+    this._placeMenuForViewport(rail, panelContainer, defaultMenu);
+  }
+
+  static updateEmptyStateCopy(emptyEl: HTMLElement): void {
+    this._updateEmptyStateCopy(emptyEl);
   }
 
   /**
