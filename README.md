@@ -1,7 +1,7 @@
 <div align="center">
   <img src="assets/logo-craftools.svg" alt="CrafTools Logo" width="150" />
   
-  <p><strong>Professional Editing & Customization Suite for Stationery</strong></p>
+  <p><strong>The Open Source Editing & Customization Studio for Stationery</strong></p>
 
   <!-- Badges -->
   <img src="https://img.shields.io/badge/JavaScript-F7DF1E?style=for-the-badge&logo=javascript&logoColor=black" alt="JavaScript" />
@@ -12,7 +12,7 @@
 
 ---
 
-**CrafTools** is a web-based graphic editing engine built specifically to meet the demands of custom stationery, design studios, and album producers. The system offers a rich interface, allowing the manipulation of visual elements with millimeter precision, and optimized export for professional printing.
+**CrafTool Studio** is a web-based graphic editing engine built specifically to meet the demands of custom stationery, design studios, and album producers. The system offers a rich interface, allowing the manipulation of visual elements with millimeter precision, and optimized export for professional printing.
 
 ## Key Features
 

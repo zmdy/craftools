@@ -265,7 +265,7 @@ export const Translations: Record<string, TranslationDict> = {
             historyIndicatorTitle: "Actions saved in the undo/redo history",
             historyIndicatorDetail: "Undo/redo history: {c} of {m} actions saved (maximum limit)",
             selectLanguage: "Select Language",
-            panelSubtitle: "Technology for Creativity",
+            panelSubtitle: "Creativity Studio",
             sectionPagesFiles: "Pages & Files",
             sectionTextTables: "Text & Tables",
             sectionMediaVisual: "Media & Visual Elements",
