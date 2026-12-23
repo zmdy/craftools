@@ -329,6 +329,7 @@ function initPwaProxies(): void {
   // default).
   document.addEventListener('craftools-start', () => {
     if (window.innerWidth <= 768) return; // mobile keeps its own bottom-sheet behavior
+    if (document.documentElement.getAttribute('data-ui-layout') === 'split') return;
     requestAnimationFrame(() => {
       const panel = document.getElementById('right-panel');
       if (panel) setSidebarCollapsed(panel, true);
@@ -343,6 +344,11 @@ function initPwaProxies(): void {
     const isMobile = window.innerWidth <= 768;
 
     if (!isMobile) {
+      if (document.documentElement.getAttribute('data-ui-layout') === 'split') {
+        const isHidden = panel.classList.toggle('ct-split-props-hidden');
+        toggleMenuIcon(!isHidden);
+        return;
+      }
       // Desktop: if properties panel is open, close it first then collapse
       const closePanelBtn     = document.getElementById('close-panel');
       const isToolPanelOpen   = closePanelBtn && !closePanelBtn.classList.contains('d-none');
@@ -403,7 +409,8 @@ function initPwaProxies(): void {
 
     const onPointerMove = (e: PointerEvent) => {
       if (!resizing || !resizePanel) return;
-      const delta = e.clientX - startX;
+      const isSplit = document.documentElement.getAttribute('data-ui-layout') === 'split';
+      const delta = isSplit ? (startX - e.clientX) : (e.clientX - startX);
       const newWidth = Math.min(RESIZE_MAX_WIDTH, Math.max(RESIZE_MIN_WIDTH, startWidth + delta));
       resizePanel.style.setProperty('width', `${newWidth}px`, 'important');
       resizePanel.dataset.expandedWidth = `${newWidth}px`;
