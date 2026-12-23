@@ -20,6 +20,7 @@
 import { BaseUI } from './BaseUI';
 import type { PropertySchema } from '../types/PropertySchema';
 import { PropertyRenderer } from '../utils/PropertyRenderer';
+import { PanelShell } from '../utils/PanelShell.js';
 import type { ToolDefinition } from '../utils/ToolRegistry';
 
 export class StandardSidebarUI extends BaseUI {
@@ -92,9 +93,8 @@ export class StandardSidebarUI extends BaseUI {
       if (this._panelBody) return this._panelBody;
     }
 
-    // Fall back to light DOM (current static HTML layout)
-    this._panelBody = this.wrapper.querySelector<HTMLElement>('#panel-body')
-                   ?? document.querySelector<HTMLElement>('#panel-body');
+    // Fall back to PanelShell (current static HTML layout)
+    this._panelBody = PanelShell.getBody();
     return this._panelBody;
   }
 }

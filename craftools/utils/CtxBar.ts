@@ -8,6 +8,7 @@ import { PropertyRenderer } from "./PropertyRenderer.js";
 import { SelectionManager } from "./SelectionManager.js";
 import { SnapEngine } from "./SnapEngine.js";
 import { ToolRegistry } from "./ToolRegistry.js";
+import { PanelShell } from "./PanelShell.js";
 import { tr } from "./i18nLabel.js";
 
 export interface CtxOption {
@@ -206,7 +207,7 @@ export class CtxBar {
           PropertyRenderer.setActiveSection(element, activeKey);
       }
 
-      const panelBody = document.getElementById('panel-body');
+      const panelBody = PanelShell.getBody();
       const buttons: HTMLButtonElement[] = [];
 
       sections.forEach(section => {

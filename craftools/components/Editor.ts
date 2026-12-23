@@ -42,6 +42,7 @@ import { UIErrorBoundary } from '../utils/UIErrorBoundary.js';
 import { VersionCheckEngine } from '../utils/VersionCheckEngine.js';
 import { SafeStorage } from '../utils/SafeStorage.js';
 import { PanelManager } from '../utils/PanelManager.js';
+import { PanelShell } from '../utils/PanelShell.js';
 import type { Craftools_Element } from './Element.js';
 // PdfExport, ImageExport and ProjectSerializer are intentionally NOT imported
 // statically here. All three are only ever used inside button-click callbacks
@@ -739,18 +740,7 @@ export class Craftools_Editor extends HTMLElement {
 
     // ── Sidebar helpers ─────────────────────────────────────────────────────
     const closeSidebar = () => {
-      const rightPanel = document.getElementById('right-panel');
-      if (rightPanel) {
-        if (isMobile()) {
-          rightPanel.classList.remove('panel-open', 'mobile-modal-mode');
-        } else {
-          rightPanel.classList.add('sidenav-collapsed');
-        }
-      }
-      const sideOverlay = document.querySelector('.craftools-sidebar-overlay');
-      if (sideOverlay) sideOverlay.classList.remove('visible');
-      const menuIcon = document.getElementById('pwa-menu-icon');
-      if (menuIcon) menuIcon.textContent = 'menu';
+      PanelShell.collapseSidebar();
     };
 
     const restoreOriginalCanvas = () => {
@@ -794,17 +784,11 @@ export class Craftools_Editor extends HTMLElement {
     const mobileMenuBtn = this.querySelector('#mobile-menu-btn');
     if (mobileMenuBtn) {
       mobileMenuBtn.addEventListener('click', () => {
-        const rightPanel = document.getElementById('right-panel');
-        if (rightPanel) {
-          const isOpen = rightPanel.classList.contains('panel-open');
-          if (isOpen) {
+        if (PanelShell.getContainer()) {
+          if (PanelShell.isOpen()) {
             closeSidebar();
           } else {
-            rightPanel.classList.add('panel-open', 'mobile-modal-mode');
-            const sideOverlay = document.querySelector('.craftools-sidebar-overlay');
-            if (sideOverlay) sideOverlay.classList.add('visible');
-            const menuIcon = document.getElementById('pwa-menu-icon');
-            if (menuIcon) menuIcon.textContent = 'close';
+            PanelShell.open({ showOverlay: true, restoreWidth: false });
           }
         }
       });
@@ -851,12 +835,6 @@ export class Craftools_Editor extends HTMLElement {
         }
       }
 
-      const rightPanel  = document.getElementById('right-panel');
-      const panelTitle  = document.getElementById('panel-title');
-      const panelBody   = document.getElementById('panel-body');
-      const defaultMenu = document.getElementById('panel-default-menu');
-      const closePanel  = document.getElementById('close-panel');
-
       const openPanelMenu = () => {
         // Selecting an element always leaves page-preview mode -- needed on
         // desktop too now, where nothing else was watching for this
@@ -867,17 +845,7 @@ export class Craftools_Editor extends HTMLElement {
           MobileToolbar.showElementMode(el, toolType);
           return;
         }
-        if (defaultMenu) defaultMenu.classList.add('d-none');
-        if (panelBody)   panelBody.classList.remove('d-none');
-        if (closePanel)  closePanel.classList.remove('d-none');
-        if (rightPanel) {
-          rightPanel.classList.add('panel-open');
-          rightPanel.classList.remove('sidenav-collapsed');
-          rightPanel.style.removeProperty('width');
-          if (rightPanel.dataset.expandedWidth) rightPanel.style.width = rightPanel.dataset.expandedWidth;
-        }
-        const menuIcon = document.getElementById('pwa-menu-icon');
-        if (menuIcon && menuIcon.textContent !== 'close') menuIcon.textContent = 'close';
+        PanelShell.open({ mobileModal: false });
       };
 
       const reqId = PanelManager.startSession();
@@ -887,8 +855,9 @@ export class Craftools_Editor extends HTMLElement {
         const toolDef = ToolRegistry.get(toolType);
         if (toolDef?.tool) {
           const tool = toolDef.tool;
+          const panelBody = PanelShell.getBody();
           this.ctxBar.show(el, tool.getCtxOptions(el));
-          if (panelTitle) panelTitle.textContent = I18n.t(toolDef.label) || toolDef.label;
+          PanelShell.setTitle(I18n.t(toolDef.label) || toolDef.label);
           if (panelBody)  tool.renderPropertiesPanel(panelBody, el);
           openPanelMenu();
           this.activePage = null;
@@ -900,7 +869,8 @@ export class Craftools_Editor extends HTMLElement {
             if (!PanelManager.isValid(reqId)) return;
             const detail = (e as CustomEvent).detail as { fromPanel?: boolean } | undefined;
             if (detail?.fromPanel) return;
-            if (panelBody) tool.renderPropertiesPanel(panelBody, el);
+            const body = PanelShell.getBody();
+            if (body) tool.renderPropertiesPanel(body, el);
           };
           this._panelSyncTarget = el;
           el.addEventListener('craftools-state-change', this._panelSyncHandler);
@@ -946,16 +916,7 @@ export class Craftools_Editor extends HTMLElement {
       // showing stale controls for an element that no longer exists/is
       // selected.
       if (document.querySelector('craftools-element.craftools-selected')) return;
-      const rightPanel  = document.getElementById('right-panel');
-      const panelTitle  = document.getElementById('panel-title');
-      const panelBody   = document.getElementById('panel-body');
-      const defaultMenu = document.getElementById('panel-default-menu');
-      const closePanel  = document.getElementById('close-panel');
-      if (defaultMenu) defaultMenu.classList.remove('d-none');
-      if (panelBody)   panelBody.classList.add('d-none');
-      if (closePanel)  closePanel.classList.add('d-none');
-      if (panelTitle)  panelTitle.textContent = '';
-      if (rightPanel)  rightPanel.classList.remove('mobile-modal-mode');
+      PanelShell.close();
       // Deselecting an element (delete, click empty canvas, etc.) closes
       // whatever properties panel was showing it -- the sidebar/footer tool
       // button that opened it needs to lose its highlight too, same as
@@ -997,33 +958,15 @@ export class Craftools_Editor extends HTMLElement {
     // the exact same `toolBtns` collection here guarantees the set that gets
     // cleared always matches the set that can get 'active' added to it.
     const clearToolActive = (): void => toolBtns.forEach(b => b.classList.remove('active'));
-    const rightPanel  = document.getElementById('right-panel');
-    const panelTitle  = document.getElementById('panel-title');
-    const closePanel  = document.getElementById('close-panel');
-    const panelBody   = document.getElementById('panel-body');
-    const defaultMenu = document.getElementById('panel-default-menu');
+    const closePanel = PanelShell.getCloseButton();
+    const panelBody  = PanelShell.getBody();
 
     const openPanelMenu = () => {
-      if (defaultMenu) defaultMenu.classList.add('d-none');
-      if (panelBody)   panelBody.classList.remove('d-none');
-      if (closePanel)  closePanel.classList.remove('d-none');
-      if (rightPanel) {
-        rightPanel.classList.add('panel-open');
-        rightPanel.classList.remove('sidenav-collapsed');
-        rightPanel.style.removeProperty('width');
-        if (rightPanel.dataset.expandedWidth) rightPanel.style.width = rightPanel.dataset.expandedWidth;
-        if (isMobile()) rightPanel.classList.add('mobile-modal-mode');
-      }
-      const menuIcon = document.getElementById('pwa-menu-icon');
-      if (menuIcon && menuIcon.textContent !== 'close') menuIcon.textContent = 'close';
+      PanelShell.open();
     };
 
     const closePanelMenu = () => {
-      if (defaultMenu) defaultMenu.classList.remove('d-none');
-      if (panelBody)   panelBody.classList.add('d-none');
-      if (closePanel)  closePanel.classList.add('d-none');
-      if (panelTitle)  panelTitle.textContent = '';
-      if (rightPanel)  rightPanel.classList.remove('mobile-modal-mode');
+      PanelShell.close();
       clearToolActive();
       this.querySelectorAll('.craftools-grid-cell.cell-selected').forEach(c => c.classList.remove('cell-selected'));
       this.activePage = null;
@@ -1092,32 +1035,36 @@ export class Craftools_Editor extends HTMLElement {
         if (tool === 'emoji') {
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
           const m: any = await import('../tools/emoji/EmojiTool.js');
-          if (panelTitle) panelTitle.textContent = 'Emoji';
-          if (panelBody)  m.EmojiTool.renderPickerPanel(panelBody, this);
+          const body = PanelShell.getBody();
+          PanelShell.setTitle('Emoji');
+          if (body) m.EmojiTool.renderPickerPanel(body, this);
           openPanelMenu();
           return;
         }
         if (tool === 'shape') {
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
           const m: any = await import('../tools/shape/ShapeTool.js');
-          if (panelTitle) panelTitle.textContent = I18n.t('shapeTool.panelTitle');
-          if (panelBody)  m.ShapeTool.renderPickerPanel(panelBody, this);
+          const body = PanelShell.getBody();
+          PanelShell.setTitle(I18n.t('shapeTool.panelTitle'));
+          if (body) m.ShapeTool.renderPickerPanel(body, this);
           openPanelMenu();
           return;
         }
         if (tool === 'icon') {
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
           const m: any = await import('../tools/icon/IconTool.js');
-          if (panelTitle) panelTitle.textContent = I18n.t('iconTool.panelTitle');
-          if (panelBody)  m.IconTool.renderPickerPanel(panelBody, this);
+          const body = PanelShell.getBody();
+          PanelShell.setTitle(I18n.t('iconTool.panelTitle'));
+          if (body) m.IconTool.renderPickerPanel(body, this);
           openPanelMenu();
           return;
         }
         if (tool === 'table') {
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
           const m: any = await import('../tools/table/TableTool.js');
-          if (panelTitle) panelTitle.textContent = I18n.t('tableTool.pickerTitle');
-          if (panelBody)  m.TableTool.renderPickerPanel(panelBody, this);
+          const body = PanelShell.getBody();
+          PanelShell.setTitle(I18n.t('tableTool.pickerTitle'));
+          if (body) m.TableTool.renderPickerPanel(body, this);
           openPanelMenu();
           return;
         }
@@ -1200,27 +1147,28 @@ export class Craftools_Editor extends HTMLElement {
 
           const reqId = PanelManager.startSession();
 
+          const body = PanelShell.getBody();
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
           if (tool === 'emoji') {
             const m: any = await import('../tools/emoji/EmojiTool.js');
             if (!PanelManager.isValid(reqId)) return;
-            if (panelTitle) panelTitle.textContent = 'Emoji';
-            if (panelBody)  m.EmojiTool.renderPickerPanel(panelBody, this);
+            PanelShell.setTitle('Emoji');
+            if (body) m.EmojiTool.renderPickerPanel(body, this);
           } else if (tool === 'shape') {
             const m: any = await import('../tools/shape/ShapeTool.js');
             if (!PanelManager.isValid(reqId)) return;
-            if (panelTitle) panelTitle.textContent = I18n.t('shapeTool.panelTitle');
-            if (panelBody)  m.ShapeTool.renderPickerPanel(panelBody, this);
+            PanelShell.setTitle(I18n.t('shapeTool.panelTitle'));
+            if (body) m.ShapeTool.renderPickerPanel(body, this);
           } else if (tool === 'icon') {
             const m: any = await import('../tools/icon/IconTool.js');
             if (!PanelManager.isValid(reqId)) return;
-            if (panelTitle) panelTitle.textContent = I18n.t('iconTool.panelTitle');
-            if (panelBody)  m.IconTool.renderPickerPanel(panelBody, this);
+            PanelShell.setTitle(I18n.t('iconTool.panelTitle'));
+            if (body) m.IconTool.renderPickerPanel(body, this);
           } else if (tool === 'table') {
             const m: any = await import('../tools/table/TableTool.js');
             if (!PanelManager.isValid(reqId)) return;
-            if (panelTitle) panelTitle.textContent = I18n.t('tableTool.pickerTitle');
-            if (panelBody)  m.TableTool.renderPickerPanel(panelBody, this);
+            PanelShell.setTitle(I18n.t('tableTool.pickerTitle'));
+            if (body) m.TableTool.renderPickerPanel(body, this);
           }
           if (PanelManager.isValid(reqId)) openPanelMenu();
         });
@@ -1317,8 +1265,9 @@ export class Craftools_Editor extends HTMLElement {
             await setupFn(this);
           } else {
             if (!PanelManager.isValid(reqId)) return;
-            if (panelTitle) panelTitle.textContent = (btn as HTMLElement).title || I18n.t('editor.papers');
-            if (panelBody)  panelBody.innerHTML = `<div style="padding:14px;"><p style="font-size:12px;color:var(--text-secondary)">${I18n.t('editor.emptyPanel')}</p></div>`;
+            const body = PanelShell.getBody();
+            PanelShell.setTitle((btn as HTMLElement).title || I18n.t('editor.papers'));
+            if (body) body.innerHTML = `<div style="padding:14px;"><p style="font-size:12px;color:var(--text-secondary)">${I18n.t('editor.emptyPanel')}</p></div>`;
           }
         });
       }

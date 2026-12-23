@@ -7,6 +7,7 @@
 
 import { Notify } from './Notify.js';
 import { PanelManager } from './PanelManager.js';
+import { PanelShell } from './PanelShell.js';
 
 export class UIErrorBoundary {
   /**
@@ -36,10 +37,9 @@ export class UIErrorBoundary {
     _editor: HTMLElement,
     retryCallback: () => void
   ): void {
-    const panelTitle = document.getElementById('panel-title');
-    const panelBody  = document.getElementById('panel-body');
+    const panelBody = PanelShell.getBody();
 
-    if (panelTitle) panelTitle.textContent = toolName || 'Erro de Carregamento';
+    PanelShell.setTitle(toolName || 'Erro de Carregamento');
     if (!panelBody) return;
 
     panelBody.innerHTML = `

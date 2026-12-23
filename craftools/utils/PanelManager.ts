@@ -6,12 +6,14 @@
  * or picker renders abort cleanly without corrupting or mixing DOM controls in #panel-body.
  */
 
+import { PanelShell } from './PanelShell.js';
+
 export class PanelManager {
   private static _currentRequestId = 0;
 
   /**
    * Starts a new panel render session.
-   * Increments the request ID, immediately clears #panel-body synchronously,
+   * Increments the request ID, immediately clears the panel body synchronously,
    * and wipes the previously tracked element reference.
    *
    * @returns The unique request ID for this render session.
@@ -20,11 +22,11 @@ export class PanelManager {
     this._currentRequestId++;
     const requestId = this._currentRequestId;
 
-    const panelBody = document.getElementById('panel-body');
+    const panelBody = PanelShell.getBody();
     if (panelBody) {
       panelBody.dataset.panelRequestId = String(requestId);
       panelBody.innerHTML = '';
-      delete (panelBody as unknown as { _ctRenderedElement?: HTMLElement })._ctRenderedElement;
+      delete panelBody._ctRenderedElement;
     }
 
     return requestId;
@@ -38,7 +40,7 @@ export class PanelManager {
     if (requestId !== this._currentRequestId) {
       return false;
     }
-    const panelBody = document.getElementById('panel-body');
+    const panelBody = PanelShell.getBody();
     if (panelBody && panelBody.dataset.panelRequestId) {
       return panelBody.dataset.panelRequestId === String(requestId);
     }
