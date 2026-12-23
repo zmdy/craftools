@@ -20,6 +20,7 @@
  * TS migration and has been restored in Editor.ts alongside this file.
  */
 import { I18n } from '../../settings/Translations.js';
+import { PanelShell } from '../../utils/PanelShell.js';
 import { PageTool } from '../page/PageTool.js';
 import { ToolRegistry } from '../../utils/ToolRegistry';
 import './ImageSlicerTool_Translations.js';
@@ -80,9 +81,8 @@ type EditorEl = HTMLElement & {
 export class ImageSlicerTool {
 
   public static setup(editor: HTMLElement): void {
-    const panelTitle = document.getElementById('panel-title');
-    const panelBody  = document.getElementById('panel-body');
-    if (panelTitle) panelTitle.textContent = t('panelTitle');
+    const panelBody = PanelShell.getBody();
+    PanelShell.setTitle(t('panelTitle'));
     if (!panelBody) return;
 
     const ed = editor as EditorEl;

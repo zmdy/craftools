@@ -17,6 +17,7 @@
  *      actually exporting).
  */
 import { I18n } from '../../settings/Translations.js';
+import { PanelShell } from '../../utils/PanelShell.js';
 import { PanelUI } from '../../utils/PanelUI';
 import { Notify } from '../../utils/Notify';
 import { VariableEngine, type VariableBinding, type ApiCache, type DateRepeatTrigger } from '../../utils/VariableEngine';
@@ -60,9 +61,8 @@ let _canvasState: CanvasPreviewState | null = null;
 export class AgendaExportTool {
 
   public static setup(editor: HTMLElement): void {
-    const panelTitle = document.getElementById('panel-title');
-    const panelBody  = document.getElementById('panel-body');
-    if (panelTitle) panelTitle.textContent = a('panelTitle');
+    const panelBody = PanelShell.getBody();
+    PanelShell.setTitle(a('panelTitle'));
     if (!panelBody) return;
 
     const ed = editor as EditorEl;

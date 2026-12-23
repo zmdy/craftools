@@ -14,6 +14,7 @@
  */
 
 import type { PropertySchema } from '../types/PropertySchema';
+import { PanelShell } from '../utils/PanelShell.js';
 import { PropertyRenderer } from '../utils/PropertyRenderer';
 import { SnapEngine } from '../utils/SnapEngine.js';
 import type { CraftoolsSnapTarget } from '../utils/SnapEngine';
@@ -88,10 +89,9 @@ export abstract class BaseTool {
       isActive: opts.isActive,
       command: (element: HTMLElement) => {
         opts.toggle(element);
-        const panelBody = document.getElementById('panel-body') as (HTMLElement & { _ctRenderedElement?: HTMLElement }) | null;
-        if (panelBody && panelBody._ctRenderedElement === element) {
+        PanelShell.refreshIfShowing(element, panelBody => {
           this.renderPropertiesPanel(panelBody, element);
-        }
+        });
       },
     };
   }

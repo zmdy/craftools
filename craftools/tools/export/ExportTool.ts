@@ -1,4 +1,5 @@
 import { BaseTool } from '../BaseTool.js';
+import { PanelShell } from '../../utils/PanelShell.js';
 import { ToolRegistry } from '../../utils/ToolRegistry.js';
 import { I18n } from '../../settings/Translations.js';
 import { Notify } from '../../utils/Notify.js';
@@ -245,9 +246,8 @@ export class ExportTool extends BaseTool {
   }
 
   static setup(editor: HTMLElement): void {
-    const panelTitle = document.getElementById('panel-title');
-    const panelBody  = document.getElementById('panel-body');
-    if (panelTitle) panelTitle.textContent = I18n.t('exportTool.title') || 'Exportar & Salvar';
+    const panelBody = PanelShell.getBody();
+    PanelShell.setTitle(I18n.t('exportTool.title') || 'Exportar & Salvar');
     if (panelBody) ExportTool.renderPickerPanel(panelBody, editor);
   }
 }

@@ -16,6 +16,7 @@
  * PANEL_SETUP_MAP.
  */
 import { I18n } from '../../settings/Translations.js';
+import { PanelShell } from '../../utils/PanelShell.js';
 import { PanelUI } from '../../utils/PanelUI';
 import { AlbumPreviewSVG } from '../../utils/AlbumPreviewSVG';
 import { UserTemplates } from '../../utils/UserTemplates';
@@ -177,10 +178,9 @@ export class GeneratorTool {
   }
 
   public static setup(editor: HTMLElement): void {
-    const panelTitle = document.getElementById('panel-title');
-    const panelBody  = document.getElementById('panel-body');
+    const panelBody = PanelShell.getBody();
 
-    if (panelTitle) panelTitle.textContent = g('panelTitle');
+    PanelShell.setTitle(g('panelTitle'));
     if (!panelBody) return;
 
     // ── State ──────────────────────────────────────────────────────────

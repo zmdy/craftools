@@ -18,6 +18,7 @@
  */
 
 import { I18n } from '../../settings/Translations.js';
+import { PanelShell } from '../../utils/PanelShell.js';
 import { ProjectMetaStore } from '../../utils/ProjectMetaStore.js';
 import { VERSION } from '../../utils/Version.js';
 
@@ -33,10 +34,9 @@ const DESCRIPTION_LOCALES: Array<{ code: string; label: string }> = [
 export class ProjectInfoTool {
 
   public static setup(_editor: unknown): void {
-    const panelTitle = document.getElementById('panel-title');
-    const panelBody  = document.getElementById('panel-body');
+    const panelBody = PanelShell.getBody();
 
-    if (panelTitle) panelTitle.textContent = t('panelTitle');
+    PanelShell.setTitle(t('panelTitle'));
     if (!panelBody) return;
 
     ProjectInfoTool._render(panelBody);

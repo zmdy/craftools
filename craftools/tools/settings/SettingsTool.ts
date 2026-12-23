@@ -29,6 +29,7 @@
  */
 
 import { I18n } from '../../settings/Translations.js';
+import { PanelShell } from '../../utils/PanelShell.js';
 import { AppSettings, type AppSettingsData } from '../../utils/AppSettings.js';
 import { IconLibrary } from '../../utils/IconLibrary.js';
 import { ToolRegistry } from '../../utils/ToolRegistry.js';
@@ -71,10 +72,9 @@ function hvToVh(align: string): string {
 export class SettingsTool {
 
   public static setup(_editor: unknown): void {
-    const panelTitle = document.getElementById('panel-title');
-    const panelBody  = document.getElementById('panel-body');
+    const panelBody = PanelShell.getBody();
 
-    if (panelTitle) panelTitle.textContent = s('panelTitle');
+    PanelShell.setTitle(s('panelTitle'));
     if (!panelBody) return;
 
     SettingsTool._render(panelBody);
@@ -496,7 +496,7 @@ export class SettingsTool {
         // (every section as its own accordion vs. one section fully open),
         // not just the ctx-bar's buttons -- so the currently-open panel (if
         // any element is selected) needs a fresh renderPropertiesPanel() too.
-        const panelBody = document.getElementById('panel-body');
+        const panelBody = PanelShell.getBody();
         const selected  = document.querySelector<HTMLElement>('craftools-element.craftools-selected');
         const toolType  = selected?.getAttribute('data-craftool') ?? '';
         const tool      = toolType ? ToolRegistry.get(toolType)?.tool : undefined;
