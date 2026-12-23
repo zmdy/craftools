@@ -44,7 +44,7 @@ import { SafeStorage } from '../utils/SafeStorage.js';
 import { PanelManager } from '../utils/PanelManager.js';
 import { PanelShell } from '../utils/PanelShell.js';
 import { renderClassicSidebarList } from '../utils/ToolManifest.js';
-import { SplitSidebarUI } from '../ui/SplitSidebarUI.js';
+import { applyUiFromSettings } from '../ui/UiLayoutManager.js';
 import type { Craftools_Element } from './Element.js';
 // PdfExport, ImageExport and ProjectSerializer are intentionally NOT imported
 // statically here. All three are only ever used inside button-click callbacks
@@ -322,7 +322,7 @@ export class Craftools_Editor extends HTMLElement {
       renderClassicSidebarList(sidenavList, key => I18n.t(key));
     }
 
-    SplitSidebarUI.syncFromSettings();
+    applyUiFromSettings();
 
     this.ctxBar = new CtxBar(this.querySelector('.craftools-app')!);
     this.bindEvents();

@@ -955,3 +955,272 @@ body.is-setup-mode .ct-split-rail {
     background: var(--accent-subtle, rgba(249, 115, 22, 0.15)) !important;
     color: var(--accent) !important;
 }
+
+/* ══════════════════════════════════════════════════════════════════════════ */
+/* ── Multi-UI: Floating Glass Layout (`data-ui-layout="floating"`) ─────── */
+/*    Inspired by ui2.html (`glass-grid`) and ui3.html (`glass-clean`).    */
+/* ══════════════════════════════════════════════════════════════════════════ */
+:root {
+    --ct-glass-bg: rgba(255, 255, 255, 0.86);
+    --ct-glass-border: rgba(0, 0, 0, 0.10);
+    --ct-glass-blur: blur(20px) saturate(160%);
+    --ct-glass-shadow-sm: 0 2px 10px rgba(0, 0, 0, 0.09);
+    --ct-glass-shadow-lg: 0 18px 50px rgba(0, 0, 0, 0.16), 0 4px 12px rgba(0, 0, 0, 0.08);
+    --ct-float-ease: 0.28s cubic-bezier(0.34, 1.15, 0.64, 1);
+}
+[data-theme="dark"] {
+    --ct-glass-bg: rgba(22, 22, 32, 0.88);
+    --ct-glass-border: rgba(255, 255, 255, 0.11);
+    --ct-glass-shadow-sm: 0 4px 14px rgba(0, 0, 0, 0.45);
+    --ct-glass-shadow-lg: 0 20px 60px rgba(0, 0, 0, 0.62);
+}
+
+@media (min-width: 769px) {
+    /* Canvas-as-base: full viewport behind floating chrome */
+    [data-ui-layout="floating"] .main-layout-wrapper {
+        height: 100dvh !important;
+        margin-top: 0 !important;
+    }
+    [data-ui-layout="floating"] .page-content-wrapper {
+        width: 100% !important;
+        height: 100dvh !important;
+    }
+    [data-ui-layout="floating"] #canvas-area {
+        padding-top: 76px;
+        padding-bottom: 96px;
+        padding-left: 92px;
+        padding-right: 24px;
+    }
+
+    /* Surface backdrop variants: ui2 (`glass-grid`) vs ui3 (`glass-clean`) */
+    [data-ui-layout="floating"][data-ui-surface="glass-grid"] #canvas-area {
+        background-color: #EDEEF2;
+        background-image:
+            linear-gradient(rgba(0, 0, 0, 0.055) 1px, transparent 1px),
+            linear-gradient(90deg, rgba(0, 0, 0, 0.055) 1px, transparent 1px);
+        background-size: 28px 28px;
+    }
+    [data-theme="dark"][data-ui-layout="floating"][data-ui-surface="glass-grid"] #canvas-area {
+        background-color: #0D0D14;
+        background-image:
+            linear-gradient(rgba(255, 255, 255, 0.05) 1px, transparent 1px),
+            linear-gradient(90deg, rgba(255, 255, 255, 0.05) 1px, transparent 1px);
+        background-size: 28px 28px;
+    }
+    [data-ui-layout="floating"][data-ui-surface="glass-clean"] #canvas-area {
+        background: radial-gradient(ellipse at 50% 40%, #FAFAFF 0%, #EBEBF2 100%);
+    }
+    [data-theme="dark"][data-ui-layout="floating"][data-ui-surface="glass-clean"] #canvas-area {
+        background: radial-gradient(ellipse at 50% 30%, #151522 0%, #0B0B12 100%);
+    }
+    [data-ui-layout="floating"][data-ui-surface="glass-clean"] .craftools-page {
+        box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.04), 0 2px 6px rgba(0, 0, 0, 0.05), 0 24px 64px rgba(0, 0, 0, 0.14) !important;
+    }
+
+    /* Floating pill topbar */
+    [data-ui-layout="floating"] .header-area {
+        top: 10px !important;
+        left: 14px !important;
+        right: 14px !important;
+        width: auto !important;
+        height: 52px !important;
+        border-radius: 999px !important;
+        background: var(--ct-glass-bg) !important;
+        backdrop-filter: var(--ct-glass-blur);
+        -webkit-backdrop-filter: var(--ct-glass-blur);
+        border: 1px solid var(--ct-glass-border) !important;
+        box-shadow: var(--ct-glass-shadow-sm) !important;
+    }
+    [data-ui-layout="floating"] .header-content {
+        height: 52px !important;
+    }
+
+    /* Floating left tool rail (reuses #ct-split-rail DOM) */
+    [data-ui-layout="floating"] .ct-split-rail {
+        position: fixed;
+        left: 14px;
+        top: 50%;
+        transform: translateY(-50%);
+        width: 64px;
+        max-height: calc(100dvh - 168px);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        overflow-y: auto;
+        overflow-x: hidden;
+        padding: 10px 0;
+        border-radius: 24px;
+        background: var(--ct-glass-bg);
+        backdrop-filter: var(--ct-glass-blur);
+        -webkit-backdrop-filter: var(--ct-glass-blur);
+        border: 1px solid var(--ct-glass-border);
+        box-shadow: var(--ct-glass-shadow-sm);
+        z-index: 40;
+        scrollbar-width: none;
+    }
+    [data-ui-layout="floating"] .ct-split-rail::-webkit-scrollbar {
+        display: none;
+    }
+    [data-ui-layout="floating"] .ct-split-rail .sidenav-search {
+        display: none;
+    }
+    [data-ui-layout="floating"] .ct-split-rail #panel-default-menu {
+        width: 100%;
+        display: flex !important;
+        flex-direction: column;
+        align-items: center;
+    }
+    [data-ui-layout="floating"] .ct-split-rail .sidenav-nav {
+        width: 100%;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 2px;
+        margin: 0 !important;
+        padding: 0 !important;
+        list-style: none;
+    }
+    [data-ui-layout="floating"] .ct-split-rail .ct-sec-label {
+        width: 28px;
+        height: 1px;
+        min-height: 1px;
+        padding: 0 !important;
+        margin: 6px 0 !important;
+        border: none !important;
+        background: var(--ct-glass-border);
+        overflow: hidden;
+    }
+    [data-ui-layout="floating"] .ct-split-rail .ct-sec-label:first-child,
+    [data-ui-layout="floating"] .ct-split-rail .ct-sec-label span {
+        display: none;
+    }
+    [data-ui-layout="floating"] .ct-split-rail .sidenav-nav li:not(.ct-sec-label) {
+        width: 100%;
+        display: flex;
+        justify-content: center;
+    }
+    [data-ui-layout="floating"] .ct-split-rail .sidenav-nav li a {
+        width: 48px !important;
+        height: 44px;
+        margin: 0 !important;
+        padding: 3px 2px !important;
+        border-radius: 12px;
+        display: flex !important;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 1px;
+        text-decoration: none;
+        color: var(--text-secondary, #71717a) !important;
+        transition: background 0.15s ease, color 0.15s ease;
+    }
+    [data-ui-layout="floating"] .ct-split-rail .sidenav-nav li a:hover {
+        background: var(--accent-subtle, rgba(249, 115, 22, 0.10)) !important;
+        color: var(--accent) !important;
+    }
+    [data-ui-layout="floating"] .ct-split-rail .sidenav-nav li a.active {
+        background: var(--accent-subtle, rgba(249, 115, 22, 0.14)) !important;
+        color: var(--accent) !important;
+    }
+    [data-ui-layout="floating"] .ct-split-rail .sidenav-nav li a > span:not(.material-symbols-outlined):not(.ct-split-short):not([style*="font-emoji"]) {
+        display: none !important;
+    }
+    [data-ui-layout="floating"] .ct-split-rail .sidenav-nav li a .ct-split-short {
+        display: block;
+        font-size: 9px;
+        font-weight: 700;
+        line-height: 1.05;
+        max-width: 44px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        color: inherit;
+    }
+    [data-ui-layout="floating"] .ct-split-rail .sidenav-nav li a .material-symbols-outlined {
+        font-size: 19px;
+        line-height: 1;
+        margin: 0 !important;
+    }
+
+    /* Floating right properties card */
+    [data-ui-layout="floating"] #right-panel {
+        position: fixed !important;
+        top: 50% !important;
+        right: 14px !important;
+        left: auto !important;
+        width: 284px;
+        max-height: calc(100dvh - 170px) !important;
+        margin-left: 0 !important;
+        border-radius: 24px !important;
+        background: var(--ct-glass-bg) !important;
+        backdrop-filter: var(--ct-glass-blur);
+        -webkit-backdrop-filter: var(--ct-glass-blur);
+        border: 1px solid var(--ct-glass-border) !important;
+        box-shadow: var(--ct-glass-shadow-lg) !important;
+        transform: translateY(-50%) translateX(0);
+        opacity: 1;
+        transition: transform var(--ct-float-ease), opacity 0.2s ease !important;
+        z-index: 45 !important;
+        overflow: hidden;
+    }
+    [data-ui-layout="floating"] #right-panel.ct-float-closed,
+    [data-ui-layout="floating"] #right-panel.ct-split-props-hidden {
+        transform: translateY(-50%) translateX(calc(100% + 28px));
+        opacity: 0;
+        pointer-events: none;
+    }
+    [data-ui-layout="floating"] #right-panel .craftools-panel-resize-handle {
+        left: 0;
+        right: auto;
+        display: block !important;
+    }
+    [data-ui-layout="floating"] #right-panel .sidenav-brand-head {
+        background: transparent !important;
+        justify-content: flex-start !important;
+        padding: 14px 16px 10px !important;
+        border-bottom: 1px solid var(--ct-glass-border) !important;
+        min-height: 44px;
+    }
+    [data-ui-layout="floating"] #right-panel .craftools-panel-body-container {
+        overflow-y: auto;
+    }
+    [data-ui-layout="floating"] body.is-setup-mode #right-panel {
+        display: none !important;
+    }
+
+    /* Floating centered pill bottom dock */
+    [data-ui-layout="floating"] .footer-nav-area {
+        bottom: 14px !important;
+        left: 50% !important;
+        right: auto !important;
+        transform: translateX(-50%) !important;
+        width: min(560px, calc(100vw - 32px)) !important;
+        height: 60px !important;
+        border-radius: 999px !important;
+        background: var(--ct-glass-bg) !important;
+        backdrop-filter: var(--ct-glass-blur);
+        -webkit-backdrop-filter: var(--ct-glass-blur);
+        border: 1px solid var(--ct-glass-border) !important;
+        box-shadow: var(--ct-glass-shadow-sm) !important;
+    }
+    [data-ui-layout="floating"] .footer-nav-area .container {
+        max-width: 100% !important;
+        height: 100%;
+    }
+    [data-ui-layout="floating"] .footer-nav {
+        height: 100%;
+    }
+    [data-ui-layout="floating"] .footer-nav li.center-menu-item a {
+        margin: 0 auto !important;
+        width: 44px !important;
+        height: 44px !important;
+    }
+}
+
+/* Dark-mode glass adjustments for floating topbar/dock/cards */
+[data-theme="dark"][data-ui-layout="floating"] .header-area,
+[data-theme="dark"][data-ui-layout="floating"] .footer-nav-area,
+[data-theme="dark"][data-ui-layout="floating"] #right-panel,
+[data-theme="dark"][data-ui-layout="floating"] .ct-split-rail {
+    background-color: var(--ct-glass-bg) !important;
+}

@@ -329,7 +329,8 @@ function initPwaProxies(): void {
   // default).
   document.addEventListener('craftools-start', () => {
     if (window.innerWidth <= 768) return; // mobile keeps its own bottom-sheet behavior
-    if (document.documentElement.getAttribute('data-ui-layout') === 'split') return;
+    const uiLayout = document.documentElement.getAttribute('data-ui-layout');
+    if (uiLayout === 'split' || uiLayout === 'floating') return;
     requestAnimationFrame(() => {
       const panel = document.getElementById('right-panel');
       if (panel) setSidebarCollapsed(panel, true);
@@ -344,9 +345,12 @@ function initPwaProxies(): void {
     const isMobile = window.innerWidth <= 768;
 
     if (!isMobile) {
-      if (document.documentElement.getAttribute('data-ui-layout') === 'split') {
-        const isHidden = panel.classList.toggle('ct-split-props-hidden');
-        toggleMenuIcon(!isHidden);
+      const uiLayout = document.documentElement.getAttribute('data-ui-layout');
+      if (uiLayout === 'split' || uiLayout === 'floating') {
+        const isClosed = uiLayout === 'floating'
+          ? panel.classList.toggle('ct-float-closed')
+          : panel.classList.toggle('ct-split-props-hidden');
+        toggleMenuIcon(!isClosed);
         return;
       }
       // Desktop: if properties panel is open, close it first then collapse
@@ -409,8 +413,9 @@ function initPwaProxies(): void {
 
     const onPointerMove = (e: PointerEvent) => {
       if (!resizing || !resizePanel) return;
-      const isSplit = document.documentElement.getAttribute('data-ui-layout') === 'split';
-      const delta = isSplit ? (startX - e.clientX) : (e.clientX - startX);
+      const uiLayout = document.documentElement.getAttribute('data-ui-layout');
+      const isRightSide = uiLayout === 'split' || uiLayout === 'floating';
+      const delta = isRightSide ? (startX - e.clientX) : (e.clientX - startX);
       const newWidth = Math.min(RESIZE_MAX_WIDTH, Math.max(RESIZE_MIN_WIDTH, startWidth + delta));
       resizePanel.style.setProperty('width', `${newWidth}px`, 'important');
       resizePanel.dataset.expandedWidth = `${newWidth}px`;
