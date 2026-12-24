@@ -16,10 +16,11 @@ import {
   type ShapeMeta, type ShapePaperFill,
 } from '../../utils/ShapeGenerator';
 import {
-  SHAPE_COLLECTIONS, isAssetShapeType, assetShapeTypeFor, assetIdFromShapeType, findShapeAsset,
+  isAssetShapeType, assetShapeTypeFor, assetIdFromShapeType, findShapeAsset,
   loadAssetSvgText, recolorAssetSvgMarkup,
   type ShapeAsset,
 } from '../../utils/ShapeAssetLoader';
+import { renderShapeBrowser, type BrowserCustomItem } from '../../utils/ShapeBrowserUI.js';
 import { PAPER_TYPES } from '../paper/PaperTool.js';
 import { I18n } from '../../settings/Translations.js';
 // Registers the 'shapeTool.*' i18n keys used by renderPickerPanel()'s
@@ -283,7 +284,11 @@ export class ShapeTool extends BaseTool {
    * _regenerate()'s procedural branch uses for its own <svg>).
    */
   private static _paintAssetSvg(element: HTMLElement, rawMarkup: string, meta: ShapeMeta): void {
-    const recolored = recolorAssetSvgMarkup(rawMarkup, meta.fillColor, meta.strokeColor);
+    const uid = element.dataset.ctId ?? 'shape';
+    const recolored = recolorAssetSvgMarkup(rawMarkup, meta.fillColor, meta.strokeColor, {
+      idPrefix: `shape-${uid}`,
+      preserveWhiteCutouts: true,
+    });
     const wrapper = document.createElement('div');
     wrapper.innerHTML = recolored;
     const fresh = wrapper.firstElementChild as SVGElement | null;
@@ -353,92 +358,59 @@ export class ShapeTool extends BaseTool {
       }
     };
 
-    // Bind-once/repaint-many container, same contract as EmojiPickerUI.ts's
-    // renderEmojiPicker(): the active-tab state lives on the container
-    // itself so re-invoking this function (every time the picker is opened)
-    // doesn't reset back to the "Basic" tab. `_ctShapeBound` guards the
-    // delegated listener set so it's only attached once per panelBody node.
-    type BoundPanel = HTMLElement & { _ctShapeActiveTab?: string; _ctShapeBound?: boolean };
-    const panel = panelBody as BoundPanel;
-    if (panel._ctShapeActiveTab === undefined) panel._ctShapeActiveTab = 'basic';
+    const activeAssetId = targetElement && isAssetShapeType(targetElement._craftoolsMeta?.shapeType)
+      ? assetIdFromShapeType(targetElement._craftoolsMeta!.shapeType!)
+      : null;
 
-    const basicGridHtml = (): string => `
-      <div class="ct-shape-grid" data-part="asset-results">
-        ${ShapeGenerator.SHAPE_TYPES.map(t => `
-          <button class="ct-shape-btn" data-shape="${t}" draggable="true"
-            title="${I18n.t('shapeTool.' + SHAPE_LABEL_KEYS[t])}">
-            ${ShapeGenerator.buildSvgString({ ...ShapeGenerator.defaultMeta(t), fillColor: '#a1a1aa', strokeWidth: 0 })}
-          </button>
-        `).join('')}
-      </div>
-    `;
+    const basicItems: BrowserCustomItem[] = ShapeGenerator.SHAPE_TYPES.map(t => ({
+      id: t,
+      label: I18n.t('shapeTool.' + SHAPE_LABEL_KEYS[t]),
+      svgHtml: ShapeGenerator.buildSvgString({ ...ShapeGenerator.defaultMeta(t), fillColor: '#a1a1aa', strokeWidth: 0 }),
+    }));
 
-    const collectionGridHtml = (collectionId: string): string => {
-      const collection = SHAPE_COLLECTIONS.find(c => c.id === collectionId);
-      if (!collection || !collection.assets.length) {
-        return `<div class="ct-shape-asset-grid"><div class="ct-shape-asset-empty">${I18n.t('shapeTool.noAssets')}</div></div>`;
-      }
-      return `
-        <div class="ct-shape-asset-grid" data-part="asset-results">
-          ${collection.assets.map(a => `
-            <button class="ct-shape-asset-btn" data-asset-id="${a.id}" draggable="true" title="${a.name}">
-              <img src="${a.url}" alt="${a.name}" loading="lazy" draggable="false">
-            </button>
-          `).join('')}
-        </div>
-      `;
-    };
-
-    const resultsHtml = (): string =>
-      panel._ctShapeActiveTab === 'basic' ? basicGridHtml() : collectionGridHtml(panel._ctShapeActiveTab!);
-
-    const bindResultsEvents = (): void => {
-      panelBody.querySelectorAll<HTMLButtonElement>('.ct-shape-btn').forEach(btn => {
-        const shapeType = btn.dataset.shape as string;
-        btn.addEventListener('click', (e) => { e.preventDefault(); applyShape(shapeType); });
-        btn.addEventListener('dragstart', (ev: DragEvent) => {
-          ev.dataTransfer?.setData('ToolType', 'shape');
-          ev.dataTransfer?.setData('ShapeType', shapeType);
-          if (ev.dataTransfer) ev.dataTransfer.effectAllowed = 'copy';
-        });
-      });
-      panelBody.querySelectorAll<HTMLButtonElement>('.ct-shape-asset-btn').forEach(btn => {
-        const shapeType = assetShapeTypeFor(btn.dataset.assetId as string);
-        btn.addEventListener('click', (e) => { e.preventDefault(); applyShape(shapeType); });
-        btn.addEventListener('dragstart', (ev: DragEvent) => {
-          ev.dataTransfer?.setData('ToolType', 'shape');
-          ev.dataTransfer?.setData('ShapeType', shapeType);
-          if (ev.dataTransfer) ev.dataTransfer.effectAllowed = 'copy';
-        });
-      });
-    };
-
-    const paint = (): void => {
-      panelBody.innerHTML = `
-        <div class="ct-shape-tab-bar" data-part="tabs">
-          <button type="button" class="ct-shape-tab ${panel._ctShapeActiveTab === 'basic' ? 'active' : ''}"
-            data-tab="basic">${I18n.t('shapeTool.tabBasic')}</button>
-          ${SHAPE_COLLECTIONS.map(c => `
-            <button type="button" class="ct-shape-tab ${panel._ctShapeActiveTab === c.id ? 'active' : ''}"
-              data-tab="${c.id}">${c.label}</button>
-          `).join('')}
-        </div>
-        <div data-part="results">${resultsHtml()}</div>
-      `;
-      bindResultsEvents();
-    };
-
-    paint();
-
-    if (!panel._ctShapeBound) {
-      panel._ctShapeBound = true;
-      panelBody.addEventListener('click', (e) => {
-        const tab = (e.target as HTMLElement).closest<HTMLElement>('[data-tab]');
-        if (!tab) return;
-        panel._ctShapeActiveTab = tab.dataset.tab;
-        paint();
-      });
-    }
+    renderShapeBrowser(panelBody, {
+      storageKey: 'craftools-shape-browser-filter',
+      defaultCollection: 'all',
+      basicItems,
+      activeAssetId,
+      onSelectBasic: (item) => applyShape(item.id),
+      onDragStartBasic: (item, ev) => {
+        ev.dataTransfer?.setData('ToolType', 'shape');
+        ev.dataTransfer?.setData('ShapeType', item.id);
+        if (ev.dataTransfer) ev.dataTransfer.effectAllowed = 'copy';
+      },
+      onSelectAsset: (asset) => applyShape(assetShapeTypeFor(asset.id)),
+      onDragStartAsset: (asset, ev) => {
+        ev.dataTransfer?.setData('ToolType', 'shape');
+        ev.dataTransfer?.setData('ShapeType', assetShapeTypeFor(asset.id));
+        if (ev.dataTransfer) ev.dataTransfer.effectAllowed = 'copy';
+      },
+      labels: {
+        searchPlaceholder: s('searchPlaceholder'),
+        clearSearch: s('clearSearch'),
+        allCategories: s('allCategories'),
+        allPacks: s('allPacks'),
+        basicCategory: s('tabBasic'),
+        noResults: s('noResults'),
+        emptyPack: s('noAssets'),
+        categoryLabels: {
+          'frames-badges':    s('catFramesBadges'),
+          'dividers-borders': s('catDividersBorders'),
+          'speech-bubbles':   s('catSpeechBubbles'),
+          'social-media':     s('catSocialMedia'),
+          'sale-promo':       s('catSalePromo'),
+          'doodle-accents':   s('catDoodleAccents'),
+        },
+        subLabels: {
+          frames: s('subFrames'), badges: s('subBadges'),
+          dividers: s('subDividers'), borders: s('subBorders'),
+          speech: s('subSpeech'), chat: s('subChat'), thought: s('subThought'), quotes: s('subQuotes'), callouts: s('subCallouts'),
+          reactions: s('subReactions'), actions: s('subActions'), profile: s('subProfile'), media: s('subMedia'), layouts: s('subLayouts'),
+          sale: s('subSale'), labels: s('subLabels'), discount: s('subDiscount'), tags: s('subTags'), icons: s('subIcons'),
+          underlines: s('subUnderlines'), rings: s('subRings'), arrows: s('subArrows'), stars: s('subStars'), symbols: s('subSymbols'),
+        },
+      },
+    });
   }
 
   static getPropertySchema(element: HTMLElement): PropertySchema {
