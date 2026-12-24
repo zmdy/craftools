@@ -335,25 +335,53 @@ export class Craftools_Editor extends HTMLElement {
     const redoBtn         = this.querySelector('#redo-btn') as HTMLButtonElement;
     const historyIndicator = this.querySelector('#history-indicator') as HTMLElement;
 
-    const updateHistoryUI = ({ count, max }: { count?: number; max?: number } = {}) => {
+    let actionDebounce: ReturnType<typeof setTimeout> | null = null;
+    const cancelPendingSnapshot = () => {
+      if (actionDebounce !== null) {
+        clearTimeout(actionDebounce);
+        actionDebounce = null;
+      }
+    };
+
+    const runUndo = () => {
+      cancelPendingSnapshot();
+      HistoryManager.undo(pagesWrapper);
+      this._reattachAllPageEvents(pagesWrapper);
+    };
+    const runRedo = () => {
+      cancelPendingSnapshot();
+      HistoryManager.redo(pagesWrapper);
+      this._reattachAllPageEvents(pagesWrapper);
+    };
+
+    const updateHistoryUI = ({ count, max, depth, undoLabel, redoLabel }: {
+      count?: number;
+      max?: number;
+      depth?: number;
+      undoLabel?: string | null;
+      redoLabel?: string | null;
+    } = {}) => {
       undoBtn.disabled = !HistoryManager.canUndo;
       redoBtn.disabled = !HistoryManager.canRedo;
       const c = typeof count === 'number' ? count : HistoryManager.historyCount;
       const m = typeof max   === 'number' ? max   : HistoryManager.maxStates;
-      historyIndicator.textContent = `${c}/${m}`;
+      const d = typeof depth === 'number' ? depth : HistoryManager.depth;
+      const uLabel = undoLabel !== undefined ? undoLabel : HistoryManager.undoLabel;
+      const rLabel = redoLabel !== undefined ? redoLabel : HistoryManager.redoLabel;
+
+      const baseUndo = I18n.t('editor.undoTitle');
+      const baseRedo = I18n.t('editor.redoTitle');
+      undoBtn.title = uLabel ? `${baseUndo}: ${uLabel}` : baseUndo;
+      redoBtn.title = rLabel ? `${baseRedo}: ${rLabel}` : baseRedo;
+
+      historyIndicator.textContent = `${d}/${m}`;
       historyIndicator.title = I18n.t('editor.historyIndicatorDetail')
         .replace('{c}', String(c)).replace('{m}', String(m));
     };
     updateHistoryUI();
 
-    undoBtn.addEventListener('click', () => {
-      HistoryManager.undo(pagesWrapper);
-      this._reattachAllPageEvents(pagesWrapper);
-    });
-    redoBtn.addEventListener('click', () => {
-      HistoryManager.redo(pagesWrapper);
-      this._reattachAllPageEvents(pagesWrapper);
-    });
+    undoBtn.addEventListener('click', runUndo);
+    redoBtn.addEventListener('click', runRedo);
 
     this._onHistoryChange = (e: Event) => {
       updateHistoryUI((e as CustomEvent).detail ?? {});
@@ -363,12 +391,13 @@ export class Craftools_Editor extends HTMLElement {
     this._onKeydown = (e: KeyboardEvent) => {
       const tag = (document.activeElement as HTMLElement)?.tagName?.toLowerCase();
       if (tag === 'input' || tag === 'textarea' || (document.activeElement as HTMLElement)?.isContentEditable) return;
-      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key === 'z') {
-        e.preventDefault(); HistoryManager.undo(pagesWrapper); this._reattachAllPageEvents(pagesWrapper);
+      const key = e.key.toLowerCase();
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && key === 'z') {
+        e.preventDefault(); runUndo();
         return;
       }
-      if ((e.ctrlKey || e.metaKey) && (e.key === 'y' || (e.shiftKey && e.key === 'z'))) {
-        e.preventDefault(); HistoryManager.redo(pagesWrapper); this._reattachAllPageEvents(pagesWrapper);
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && (key === 'y' || (e.shiftKey && key === 'z'))) {
+        e.preventDefault(); runRedo();
         return;
       }
 
@@ -515,25 +544,36 @@ export class Craftools_Editor extends HTMLElement {
     };
     document.addEventListener('keyup', this._onKeyup);
 
-    let actionDebounce: ReturnType<typeof setTimeout> | null = null;
-    this.addEventListener('craftools-element-change', () => {
-      clearTimeout(actionDebounce!);
+    this.addEventListener('craftools-element-change', (ev: Event) => {
+      const targetEl = (ev as CustomEvent<{ element?: HTMLElement }>).detail?.element;
+      const coalesceKey = targetEl?.dataset?.ctId ? `el:${targetEl.dataset.ctId}` : 'el:edit';
+      cancelPendingSnapshot();
       actionDebounce = setTimeout(() => {
-        HistoryManager.snapshot(pagesWrapper);
+        actionDebounce = null;
+        HistoryManager.snapshot(pagesWrapper, {
+          label: I18n.t('editor.historyEditElement'),
+          coalesceKey,
+        });
         SessionManager.markDirty();
-      }, 400);
+      }, 250);
       SessionManager.markDirty();
     });
 
     this.addEventListener('craftools-element-delete', () => {
-      HistoryManager.snapshot(pagesWrapper); SessionManager.markDirty();
+      cancelPendingSnapshot();
+      HistoryManager.seal();
+      HistoryManager.snapshot(pagesWrapper, { label: I18n.t('editor.historyDeleteElement') });
+      SessionManager.markDirty();
     });
     this._onPageAdd = () => {
-      HistoryManager.snapshot(pagesWrapper); SessionManager.markDirty();
+      cancelPendingSnapshot();
+      HistoryManager.seal();
+      HistoryManager.snapshot(pagesWrapper, { label: I18n.t('editor.historyAddPage') });
+      SessionManager.markDirty();
     };
     document.addEventListener('craftools-page-add', this._onPageAdd);
 
-    setTimeout(() => HistoryManager.snapshot(pagesWrapper), 300);
+    setTimeout(() => HistoryManager.snapshot(pagesWrapper, { label: I18n.t('editor.historyInitial') }), 300);
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const craftoolsSize = (window as any).craftoolsSize;
@@ -806,6 +846,7 @@ export class Craftools_Editor extends HTMLElement {
     // ── Element selected (canvas element) ──────────────────────────────────
     // PRIORITY 5 KEY CHANGE: single ToolRegistry dispatch replaces 12-branch if/else.
     this.addEventListener('craftools-element-select', (e: Event) => {
+      HistoryManager.seal();
       const ce = e as CustomEvent<{ element: HTMLElement }>;
       const el = ce.detail.element;
       const toolType = el.getAttribute('data-craftool') ?? '';
@@ -902,6 +943,7 @@ export class Craftools_Editor extends HTMLElement {
     });
 
     this.addEventListener('craftools-element-deselect', (e: Event) => {
+      HistoryManager.seal();
       const ce = e as CustomEvent<{ element: HTMLElement }>;
       const el = ce.detail.element;
       if (el && el.getAttribute('data-craftool') === 'paper') el.style.zIndex = '1';
@@ -1369,7 +1411,8 @@ export class Craftools_Editor extends HTMLElement {
         this._reattachAllPageEvents(projPagesWrapper);
 
         // Force history snapshot and session autosave
-        HistoryManager.snapshot(projPagesWrapper);
+        HistoryManager.seal();
+        HistoryManager.snapshot(projPagesWrapper, { label: I18n.t('editor.historyImportProject') });
         SessionManager.markDirty();
 
         Notify.toast(I18n.t('editor.importSuccess').replace('{title}', importedTitle), 'success');

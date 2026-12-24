@@ -128,8 +128,14 @@ function initPwaProxies(): void {
   const syncUndoRedoState = () => {
     const originalUndo = document.getElementById('undo-btn') as HTMLButtonElement | null;
     const originalRedo = document.getElementById('redo-btn') as HTMLButtonElement | null;
-    if (originalUndo && pwaUndo) pwaUndo.classList.toggle('disabled', originalUndo.disabled);
-    if (originalRedo && pwaRedo) pwaRedo.classList.toggle('disabled', originalRedo.disabled);
+    if (originalUndo && pwaUndo) {
+      pwaUndo.classList.toggle('disabled', originalUndo.disabled);
+      if (originalUndo.title) pwaUndo.title = originalUndo.title;
+    }
+    if (originalRedo && pwaRedo) {
+      pwaRedo.classList.toggle('disabled', originalRedo.disabled);
+      if (originalRedo.title) pwaRedo.title = originalRedo.title;
+    }
 
     // Mirror the "N/10" history indicator
     const desktopIndicator = document.getElementById('history-indicator');

@@ -292,7 +292,7 @@ export class Craftools {
           }
         }
 
-        HistoryManager.snapshot(pagesWrapper);
+        HistoryManager.replaceCurrent(pagesWrapper, I18n.t('editor.historyInitial'));
         SessionManager.markDirty();
       } catch (err) {
         console.error('[Craftools] Failed to load sample project:', err);
@@ -445,7 +445,7 @@ export class Craftools {
           if (editor?._reattachAllPageEvents) {
             editor._reattachAllPageEvents(pagesWrapper);
           }
-          setTimeout(() => HistoryManager.snapshot(pagesWrapper), 200);
+          setTimeout(() => HistoryManager.replaceCurrent(pagesWrapper, I18n.t('editor.historyInitial')), 200);
         }
       }, 150);
     });
