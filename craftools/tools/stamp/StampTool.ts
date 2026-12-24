@@ -3,15 +3,26 @@
  * mirrored onto element._ctState), so _syncFromDOM is a no-op.
  */
 import { BaseTool } from '../BaseTool';
+import { PanelShell } from '../../utils/PanelShell.js';
 import { ToolRegistry } from '../../utils/ToolRegistry';
 import { PropertyRenderer } from '../../utils/PropertyRenderer';
 import { zIndexSection, fontStyleField } from '../../utils/CommonSchema';
 import { normalizeValue, svgPaintFromValue } from '../../utils/ColorPickerUI';
+import { findShapeAsset, loadAssetSvgText, recolorAssetSvgMarkup } from '../../utils/ShapeAssetLoader.js';
+import { renderShapeBrowser } from '../../utils/ShapeBrowserUI.js';
 import { I18n } from '../../settings/Translations.js';
 import './StampTool_Translations.js';
+import '../shape/ShapeTool_Translations.js';
 import type { PropertySchema } from '../../types/PropertySchema';
 
 interface StampState {
+  /** Optional SVG sticker/frame/badge asset id (empty = classic concentric rings). */
+  frameAssetId?:  string;
+  /** Scale percentage (50..130) for the chosen sticker/frame SVG inside 200x200. */
+  frameScale?:    number;
+  /** Fill/tint color for the sticker/frame SVG (solid or gradient JSON). */
+  frameColor?:    string;
+  showOuterText?: boolean;
   outerText:      string;
   outerFontSize:  number;
   outerBold:      boolean;
@@ -23,7 +34,7 @@ interface StampState {
   centerFontSize: number;
   centerBold:     boolean;
   outerRadius:    number; // controls overall stamp size inside 200x200 viewBox
-  rings:          number; // 1 | 2 | 3
+  rings:          number; // 0 | 1 | 2 | 3
   ringWidth:      number;
   separator:      string; // 'star' | 'dot' | 'diamond' | 'none'
   fontFamily:     string;
@@ -31,6 +42,10 @@ interface StampState {
 }
 
 const DEFAULT_STATE = (): StampState => ({
+  frameAssetId:  '',
+  frameScale:    100,
+  frameColor:    '#e11d48',
+  showOuterText: true,
   outerText:     I18n.t('stamp.defaultOuterText'),
   outerFontSize: 11,
   outerBold:     true,
@@ -48,6 +63,48 @@ const DEFAULT_STATE = (): StampState => ({
   fontFamily:    'Arial',
   color:         '#1a1a2e',
 });
+
+/** In-memory cache of fetched sticker/frame raw SVG markup for synchronous buildSVG(). */
+const rawFrameSvgCache = new Map<string, string>();
+
+function buildClassicIconSvg(color = '#71717a'): string {
+  return `<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">
+    <circle cx="50" cy="50" r="42" fill="none" stroke="${color}" stroke-width="5"/>
+    <circle cx="50" cy="50" r="34" fill="none" stroke="${color}" stroke-width="2"/>
+    <text x="50" y="54" text-anchor="middle" font-size="14" font-weight="700" fill="${color}" font-family="sans-serif">ABC</text>
+  </svg>`;
+}
+
+function buildFrameLayerMarkup(state: StampState, uid: string): string {
+  const assetId = state.frameAssetId;
+  if (!assetId) return '';
+  const raw = rawFrameSvgCache.get(assetId);
+  if (!raw) return '';
+
+  const recolored = recolorAssetSvgMarkup(
+    raw,
+    state.frameColor || state.color,
+    state.frameColor || state.color,
+    { idPrefix: `stamp-frame-${uid}`, preserveWhiteCutouts: true },
+  );
+
+  const wrapper = document.createElement('div');
+  wrapper.innerHTML = recolored;
+  const svg = wrapper.firstElementChild as SVGSVGElement | null;
+  if (!svg) return '';
+
+  const scale = Math.max(50, Math.min(130, Number(state.frameScale ?? 100))) / 100;
+  const size = 200 * scale;
+  const offset = (200 - size) / 2;
+
+  svg.setAttribute('x', String(offset));
+  svg.setAttribute('y', String(offset));
+  svg.setAttribute('width', String(size));
+  svg.setAttribute('height', String(size));
+  svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+  svg.removeAttribute('style');
+  return svg.outerHTML;
+}
 
 const escXml = (s: unknown): string =>
   String(s ?? '')
@@ -78,6 +135,7 @@ export class StampTool extends BaseTool {
   public static buildSVG(state: StampState, uid: string): string {
     const {
       outerText, outerFontSize, outerBold,
+      showOuterText = true,
       showInnerText, innerText, innerFontSize,
       centerType, centerText, centerFontSize, centerBold,
       outerRadius, rings, ringWidth,
@@ -112,13 +170,18 @@ export class StampTool extends BaseTool {
     const outerTopPath = `M ${cx - outerTextR},${cy} A ${outerTextR},${outerTextR} 0 0,1 ${cx + outerTextR},${cy}`;
     const innerBotPath = `M ${cx - innerTextR},${cy} A ${innerTextR},${innerTextR} 0 0,0 ${cx + innerTextR},${cy}`;
 
-    const ring1 = `<circle cx="${cx}" cy="${cy}" r="${outerBorderR}" fill="none" stroke="${paint}" stroke-width="${ringWidth}"/>`;
-    const ring2 = rings >= 2
+    const ringCount = Number(rings);
+    const ring1 = ringCount >= 1
+      ? `<circle cx="${cx}" cy="${cy}" r="${outerBorderR}" fill="none" stroke="${paint}" stroke-width="${ringWidth}"/>`
+      : '';
+    const ring2 = ringCount >= 2
       ? `<circle cx="${cx}" cy="${cy}" r="${outerBorderR2}" fill="none" stroke="${paint}" stroke-width="${ringWidth * 0.4}"/>`
       : '';
-    const ring3 = rings >= 3
+    const ring3 = ringCount >= 3
       ? `<circle cx="${cx}" cy="${cy}" r="${innerBorderR}" fill="none" stroke="${paint}" stroke-width="${ringWidth * 0.4}"/>`
       : '';
+
+    const frameLayer = buildFrameLayerMarkup(state, uid);
 
     const glyph = SEP_GLYPHS[separator] || '';
     const sepHtml = glyph ? `
@@ -157,10 +220,12 @@ export class StampTool extends BaseTool {
         ${colorPaint.defs}
       </defs>
 
+      ${frameLayer}
       ${ring1}
       ${ring2}
       ${ring3}
 
+      ${showOuterText ? `
       <text font-size="${outerFontSize}"
             font-family="${escXml(fontFamily)},sans-serif"
             font-weight="${outerBold ? 'bold' : 'normal'}"
@@ -168,7 +233,7 @@ export class StampTool extends BaseTool {
         <textPath href="#${outerPathId}" startOffset="50%" text-anchor="middle">
           ${escXml(outerText)}
         </textPath>
-      </text>
+      </text>` : ''}
 
       ${showInnerText ? `
       <text font-size="${innerFontSize}"
@@ -210,7 +275,7 @@ export class StampTool extends BaseTool {
     return el;
   }
 
-  /** Updates the element's SVG and persisted state in-place. */
+  /** Updates the element's SVG and persisted state in-place, fetching any uncached frame SVG lazily. */
   public static updateElement(el: HTMLElement & { _ctState?: StampState; contentArea?: HTMLElement }, state: StampState): void {
     el._ctState = state;
     el.dataset.ctState = JSON.stringify(state);
@@ -225,22 +290,199 @@ export class StampTool extends BaseTool {
     } else {
       container.innerHTML = svgHtml;
     }
+
+    const assetId = state.frameAssetId;
+    if (assetId && !rawFrameSvgCache.has(assetId)) {
+      const asset = findShapeAsset(assetId);
+      if (asset) {
+        loadAssetSvgText(asset.url).then(markup => {
+          rawFrameSvgCache.set(assetId, markup);
+          if (el._ctState?.frameAssetId === assetId) {
+            const refreshed = StampTool.buildSVG(el._ctState, uid);
+            const target = (el.contentArea || el).querySelector('svg');
+            if (target) target.outerHTML = refreshed;
+          }
+        }).catch(() => { /* leave current stamp visible */ });
+      }
+    }
+  }
+
+  /** Ensures any frame SVG referenced by a restored element is loaded and painted. */
+  public static ensureFrameLoaded(el: HTMLElement): void {
+    const raw = el.dataset.ctState;
+    if (!raw) return;
+    try {
+      const state = JSON.parse(raw) as StampState;
+      if (state.frameAssetId && !rawFrameSvgCache.has(state.frameAssetId)) {
+        StampTool.updateElement(el as HTMLElement & { _ctState?: StampState }, state);
+      }
+    } catch { /* ignore */ }
+  }
+
+  /** Opens the Doory-style sticker/shape browser to choose the stamp's frame/badge. */
+  public static renderFramePickerPanel(
+    panelBody: HTMLElement,
+    element: HTMLElement & { _ctState?: StampState },
+    onApplied: (() => void) | null = null,
+  ): void {
+    const current = StampTool._readStampState(element);
+    const s = (k: string): string => I18n.t('shapeTool.' + k);
+
+    const applyFrame = (assetId: string): void => {
+      const prev = StampTool._readStampState(element);
+      const isSwitchingToAsset = !!assetId && !prev.frameAssetId;
+      const next: StampState = {
+        ...prev,
+        frameAssetId: assetId,
+        ...(isSwitchingToAsset ? {
+          frameColor: prev.frameColor || '#e11d48',
+          color: '#ffffff',
+          rings: 0,
+          showOuterText: false,
+          showInnerText: false,
+          separator: 'none',
+        } : {}),
+        ...(!assetId ? {
+          rings: prev.rings || 2,
+          showOuterText: true,
+          color: prev.color === '#ffffff' ? '#1a1a2e' : prev.color,
+          separator: prev.separator === 'none' ? 'star' : prev.separator,
+        } : {}),
+      };
+      element.dataset.ctState = JSON.stringify(next);
+      StampTool.updateElement(element, next);
+      element.dispatchEvent(new CustomEvent('craftools-element-change', { bubbles: true, detail: { element } }));
+      if (onApplied) onApplied();
+    };
+
+    renderShapeBrowser(panelBody, {
+      storageKey: 'craftools-stamp-frame-filter',
+      defaultCollection: 'frames-badges',
+      defaultSubcollection: 'badges',
+      activeAssetId: current.frameAssetId || null,
+      leadingOption: {
+        id: 'classic',
+        label: I18n.t('stamp.classicRings'),
+        svgHtml: buildClassicIconSvg(),
+        active: !current.frameAssetId,
+        onSelect: () => applyFrame(''),
+      },
+      onSelectAsset: (asset) => applyFrame(asset.id),
+      labels: {
+        searchPlaceholder: s('searchPlaceholder'),
+        clearSearch: s('clearSearch'),
+        allCategories: s('allCategories'),
+        allPacks: s('allPacks'),
+        basicCategory: s('tabBasic'),
+        noResults: s('noResults'),
+        emptyPack: s('noAssets'),
+        categoryLabels: {
+          'frames-badges':    s('catFramesBadges'),
+          'dividers-borders': s('catDividersBorders'),
+          'speech-bubbles':   s('catSpeechBubbles'),
+          'social-media':     s('catSocialMedia'),
+          'sale-promo':       s('catSalePromo'),
+          'doodle-accents':   s('catDoodleAccents'),
+        },
+        subLabels: {
+          frames: s('subFrames'), badges: s('subBadges'),
+          dividers: s('subDividers'), borders: s('subBorders'),
+          speech: s('subSpeech'), chat: s('subChat'), thought: s('subThought'), quotes: s('subQuotes'), callouts: s('subCallouts'),
+          reactions: s('subReactions'), actions: s('subActions'), profile: s('subProfile'), media: s('subMedia'), layouts: s('subLayouts'),
+          sale: s('subSale'), labels: s('subLabels'), discount: s('subDiscount'), tags: s('subTags'), icons: s('subIcons'),
+          underlines: s('subUnderlines'), rings: s('subRings'), arrows: s('subArrows'), stars: s('subStars'), symbols: s('subSymbols'),
+        },
+      },
+    });
+  }
+
+  private static _readStampState(element: HTMLElement): StampState {
+    const e = element as HTMLElement & { _ctState?: StampState };
+    if (e._ctState) return e._ctState;
+    try {
+      if (element.dataset.ctState) {
+        e._ctState = { ...DEFAULT_STATE(), ...JSON.parse(element.dataset.ctState) };
+        return e._ctState!;
+      }
+    } catch { /* ignore */ }
+    e._ctState = DEFAULT_STATE();
+    return e._ctState;
+  }
+
+  private static _openFramePicker(element: HTMLElement): void {
+    const panelBody = PanelShell.getBody();
+    if (!panelBody) return;
+    PanelShell.open();
+    PanelShell.setTitle(I18n.t('stamp.pickerTitle'));
+    StampTool.renderFramePickerPanel(panelBody, element, () => {
+      panelBody.innerHTML = '';
+      PanelShell.setTitle(I18n.t('stamp.panelTitle'));
+      StampTool.renderPropertiesPanel(panelBody, element);
+    });
   }
 
   static getCtxOptions(): Array<{ icon: string; label: string; command: (element: HTMLElement) => void }> {
-    return [];
+    return [
+      {
+        icon: 'published_with_changes',
+        label: I18n.t('stamp.changeFrame'),
+        command: (element: HTMLElement) => StampTool._openFramePicker(element),
+      },
+    ];
   }
 
-  static getPropertySchema(_element: HTMLElement): PropertySchema {
+  static getPropertySchema(element: HTMLElement): PropertySchema {
+    StampTool.ensureFrameLoaded(element);
+    const state = StampTool._readStampState(element);
+    const hasFrame = !!state.frameAssetId;
+
     return [
+      {
+        section: 'Shape / Badge',
+        i18nKey: 'stamp.sectionFrame',
+        icon: 'verified',
+        defaultOpen: true,
+        fields: [
+          {
+            type: 'custom',
+            key: 'framePickerBtn',
+            render: (el) => {
+              const wrap = document.createElement('div');
+              wrap.style.cssText = 'display:flex; align-items:center; gap:10px; margin-bottom:4px;';
+              const cur = StampTool._readStampState(el);
+              const asset = cur.frameAssetId ? findShapeAsset(cur.frameAssetId) : null;
+              const thumb = asset
+                ? `<img src="${asset.url}" alt="${asset.label}" style="width:100%;height:100%;object-fit:contain;">`
+                : buildClassicIconSvg();
+              const name = asset ? asset.label : I18n.t('stamp.classicRings');
+              wrap.innerHTML = `
+                <div style="width:44px;height:44px;flex-shrink:0;border-radius:8px;border:1px solid var(--border,#e4e4e7);background:var(--bg-input,#f4f4f5);display:flex;align-items:center;justify-content:center;padding:4px;">${thumb}</div>
+                <div style="flex:1;min-width:0;">
+                  <div style="font-size:11px;font-weight:600;color:var(--text-primary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-bottom:4px;">${escXml(name)}</div>
+                  <button type="button" class="craftools-pill" style="width:100%;justify-content:center;gap:5px;padding:5px 10px;">
+                    <span class="material-symbols-outlined" style="font-size:14px;">style</span>
+                    ${I18n.t('stamp.chooseFrame')}
+                  </button>
+                </div>
+              `;
+              wrap.querySelector('button')?.addEventListener('click', () => StampTool._openFramePicker(el));
+              return wrap;
+            },
+          },
+          ...(hasFrame ? [
+            { type: 'color-picker' as const, key: 'frameColor', label: 'Shape color', i18nKey: 'stamp.frameColor' },
+            { type: 'slider' as const,       key: 'frameScale', label: 'Shape size',  i18nKey: 'stamp.frameScale', min: 50, max: 130, step: 1 },
+          ] : []),
+        ],
+      },
       {
         section: 'Outer text',
         i18nKey: 'stamp.sectionOuter',
         icon: 'text_rotation_none',
-        defaultOpen: true,
         fields: [
-          { type: 'text',   key: 'outerText',    label: 'Text',      i18nKey: 'stamp.outerText' },
-          { type: 'number', key: 'outerFontSize', label: 'Size',      i18nKey: 'stamp.fontSize',  min: 4, max: 30, step: 0.5 },
+          { type: 'toggle', key: 'showOuterText', label: 'Show top text', i18nKey: 'stamp.showOuterText' },
+          { type: 'text',   key: 'outerText',     label: 'Text',          i18nKey: 'stamp.outerText' },
+          { type: 'number', key: 'outerFontSize', label: 'Size',          i18nKey: 'stamp.fontSize',  min: 4, max: 30, step: 0.5 },
           fontStyleField([{ key: 'outerBold', style: 'bold', i18nKey: 'textTool.bold' }]),
         ],
       },
@@ -251,7 +493,7 @@ export class StampTool extends BaseTool {
         fields: [
           { type: 'toggle', key: 'showInnerText', label: 'Show inner text', i18nKey: 'stamp.showInnerText' },
           { type: 'text',   key: 'innerText',     label: 'Text',            i18nKey: 'stamp.innerText' },
-          { type: 'number', key: 'innerFontSize',  label: 'Size',           i18nKey: 'stamp.fontSize', min: 4, max: 20, step: 0.5 },
+          { type: 'number', key: 'innerFontSize', label: 'Size',            i18nKey: 'stamp.fontSize', min: 4, max: 20, step: 0.5 },
         ],
       },
       {
@@ -281,7 +523,7 @@ export class StampTool extends BaseTool {
           { type: 'slider',       key: 'outerRadius', label: 'Radius',    i18nKey: 'stamp.outerRadius', min: 45, max: 93, step: 1 },
           {
             type: 'select', key: 'rings', label: 'Rings', i18nKey: 'stamp.rings',
-            options: [{ value: '1', label: '1' }, { value: '2', label: '2' }, { value: '3', label: '3' }],
+            options: [{ value: '0', label: '0' }, { value: '1', label: '1' }, { value: '2', label: '2' }, { value: '3', label: '3' }],
           },
           { type: 'slider', key: 'ringWidth', label: 'Ring width', i18nKey: 'stamp.ringWidth', min: 0.5, max: 5, step: 0.5 },
           {
@@ -303,12 +545,9 @@ export class StampTool extends BaseTool {
     PropertyRenderer.applyChange(element, key, value);
     const e = element as HTMLElement & { _ctState?: StampState };
     if (key === 'zIndex') { element.style.zIndex = String(value); return; }
-    if (!e._ctState) e._ctState = DEFAULT_STATE();
-    (e._ctState as unknown as Record<string, unknown>)[key] = value;
-    // Calls updateElement() directly (previously dispatched an unlistened
-    // 'craftools-stamp-regenerate' custom event, so panel edits never
-    // actually rebuilt the rendered SVG).
-    StampTool.updateElement(e, e._ctState);
+    const state = StampTool._readStampState(e);
+    (state as unknown as Record<string, unknown>)[key] = value;
+    StampTool.updateElement(e, state);
   }
 }
 
