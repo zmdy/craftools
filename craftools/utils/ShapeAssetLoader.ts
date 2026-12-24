@@ -17,27 +17,41 @@
 
 import { normalizeValue, svgPaintFromValue } from './ColorPickerUI.js';
 
-const SHAPE_ASSET_MODULES: Record<string, string> = import.meta.glob(
-  '/assets/shapes/*/*.svg',
-  { eager: true, query: '?url', import: 'default' },
-);
+const SHAPE_ASSET_MODULES: Record<string, string> = {
+  ...import.meta.glob('/assets/shapes/*/*.svg', { eager: true, query: '?url', import: 'default' }),
+  ...import.meta.glob('/assets/shapes/*/*/*.svg', { eager: true, query: '?url', import: 'default' }),
+} as Record<string, string>;
 
 export interface ShapeAsset {
-  /** Stable id used as the `asset:<id>` shapeType value, e.g. "pack_01/vector_g10". */
-  id:         string;
-  collection: string;
-  /** Filename without extension, e.g. "vector_g10". */
-  name:       string;
+  /** Stable id used as the `asset:<id>` shapeType value, e.g. "frames-badges/badges/seal-check" or "pack_01/vector_g10". */
+  id:                 string;
+  collection:         string;
+  /** Optional nested pack/sub-category folder (e.g. "frames", "badges", "arrows"). */
+  subcollection?:     string;
+  /** Humanized sub-category label for filter chips. */
+  subcollectionLabel?: string;
+  /** Filename without extension, e.g. "seal-check". */
+  name:               string;
+  /** Humanized display label, e.g. "Seal Check". */
+  label:              string;
   /** Resolved build URL, suitable for an <img src>. */
-  url:        string;
+  url:                string;
+}
+
+export interface ShapeSubcollection {
+  id:    string;
+  label: string;
+  count: number;
 }
 
 export interface ShapeCollection {
-  /** Folder name under assets/shapes/, e.g. "pack_01". */
-  id:     string;
-  /** Humanized display label, e.g. "Pack 01". */
-  label:  string;
-  assets: ShapeAsset[];
+  /** Folder name under assets/shapes/, e.g. "frames-badges" or "pack_01". */
+  id:             string;
+  /** Humanized display label, e.g. "Frames & Badges" or "Pack 01". */
+  label:          string;
+  /** Nested sub-categories (empty for flat packs like `pack_01`). */
+  subcollections: ShapeSubcollection[];
+  assets:         ShapeAsset[];
 }
 
 /** Every shapeType value pointing at an asset pack SVG starts with this. */
@@ -55,7 +69,16 @@ export function assetIdFromShapeType(shapeType: string): string {
   return shapeType.slice(ASSET_SHAPE_PREFIX.length);
 }
 
-function humanizeCollectionId(id: string): string {
+const COLLECTION_LABELS: Record<string, string> = {
+  'frames-badges':    'Frames & Badges',
+  'dividers-borders': 'Dividers & Borders',
+  'speech-bubbles':   'Speech Bubbles',
+  'social-media':     'Social Media',
+  'sale-promo':       'Sale & Promo',
+  'doodle-accents':   'Doodle Accents',
+};
+
+function humanizeId(id: string): string {
   return id
     .replace(/[-_]+/g, ' ')
     .trim()
@@ -66,14 +89,25 @@ function buildCollections(): ShapeCollection[] {
   const byCollection = new Map<string, ShapeAsset[]>();
 
   for (const path in SHAPE_ASSET_MODULES) {
-    // path looks like "/assets/shapes/pack_01/vector_g10.svg"
-    const match = path.match(/\/assets\/shapes\/([^/]+)\/([^/]+)\.svg$/i);
-    if (!match) continue;
-    const [, collection, name] = match;
+    // 2-level nested: "/assets/shapes/frames-badges/badges/seal-check.svg"
+    const nested = path.match(/\/assets\/shapes\/([^/]+)\/([^/]+)\/([^/]+)\.svg$/i);
+    // 1-level flat:   "/assets/shapes/pack_01/vector_g10.svg"
+    const flat   = !nested ? path.match(/\/assets\/shapes\/([^/]+)\/([^/]+)\.svg$/i) : null;
+
+    if (!nested && !flat) continue;
+
+    const collection = (nested ?? flat)![1];
+    const subcollection = nested ? nested[2] : undefined;
+    const name = nested ? nested[3] : flat![2];
+    const id = subcollection ? `${collection}/${subcollection}/${name}` : `${collection}/${name}`;
+
     const asset: ShapeAsset = {
-      id: `${collection}/${name}`,
+      id,
       collection,
+      subcollection,
+      subcollectionLabel: subcollection ? humanizeId(subcollection) : undefined,
       name,
+      label: humanizeId(name),
       url: SHAPE_ASSET_MODULES[path],
     };
     if (!byCollection.has(collection)) byCollection.set(collection, []);
@@ -82,15 +116,30 @@ function buildCollections(): ShapeCollection[] {
 
   return [...byCollection.entries()]
     .sort(([a], [b]) => a.localeCompare(b))
-    .map(([id, assets]) => ({
-      id,
-      label: humanizeCollectionId(id),
-      assets: assets.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })),
-    }));
+    .map(([id, assets]) => {
+      const sorted = assets.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+      const subCounts = new Map<string, number>();
+      for (const a of sorted) {
+        if (a.subcollection) subCounts.set(a.subcollection, (subCounts.get(a.subcollection) ?? 0) + 1);
+      }
+      const subcollections: ShapeSubcollection[] = [...subCounts.entries()]
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([sid, count]) => ({ id: sid, label: humanizeId(sid), count }));
+
+      return {
+        id,
+        label: COLLECTION_LABELS[id] ?? humanizeId(id),
+        subcollections,
+        assets: sorted,
+      };
+    });
 }
 
-/** All discovered shape packs, sorted by folder name; each pack's assets sorted by filename. */
+/** All discovered shape & sticker packs, sorted by folder name; each pack's assets sorted by filename. */
 export const SHAPE_COLLECTIONS: ShapeCollection[] = buildCollections();
+
+/** Flat list of every discovered shape/sticker asset across all packs. */
+export const ALL_SHAPE_ASSETS: ShapeAsset[] = SHAPE_COLLECTIONS.flatMap(c => c.assets);
 
 export function findShapeAsset(assetId: string): ShapeAsset | null {
   for (const collection of SHAPE_COLLECTIONS) {
@@ -98,6 +147,28 @@ export function findShapeAsset(assetId: string): ShapeAsset | null {
     if (found) return found;
   }
   return null;
+}
+
+/**
+ * Filters assets across collection, optional subcollection, and free-text query
+ * (matches asset name, label, collection, or subcollection).
+ */
+export function filterShapeAssets(opts: {
+  collection?: string;
+  subcollection?: string;
+  query?: string;
+}): ShapeAsset[] {
+  const col = opts.collection && opts.collection !== 'all' ? opts.collection : null;
+  const sub = opts.subcollection && opts.subcollection !== 'all' ? opts.subcollection : null;
+  const tokens = (opts.query ?? '').trim().toLowerCase().split(/\s+/).filter(Boolean);
+
+  return ALL_SHAPE_ASSETS.filter(asset => {
+    if (col && asset.collection !== col) return false;
+    if (sub && asset.subcollection !== sub) return false;
+    if (tokens.length === 0) return true;
+    const hay = `${asset.name} ${asset.label} ${asset.collection} ${asset.subcollection ?? ''}`.toLowerCase();
+    return tokens.every(tok => hay.includes(tok));
+  });
 }
 
 // ── Recolorable asset SVGs ───────────────────────────────────────────────
@@ -158,28 +229,57 @@ export function loadAssetSvgText(url: string): Promise<string> {
  * artwork actually uses -- a pure-line-art pack reacts only to Stroke, a
  * silhouette pack only to Fill, matching what the asset visually is.
  */
-export function recolorAssetSvgMarkup(svgMarkup: string, fillColor?: string, strokeColor?: string): string {
+function isWhiteColor(val: string | null | undefined): boolean {
+  if (!val) return false;
+  const c = val.trim().toLowerCase();
+  return c === '#fff' || c === '#ffffff' || c === 'white' || c === 'rgb(255, 255, 255)' || c === 'rgb(255,255,255)';
+}
+
+export function recolorAssetSvgMarkup(
+  svgMarkup: string,
+  fillColor?: string,
+  strokeColor?: string,
+  opts: { idPrefix?: string; preserveWhiteCutouts?: boolean } = {},
+): string {
   const wrapper = document.createElement('div');
   wrapper.innerHTML = svgMarkup;
   const svg = wrapper.firstElementChild as SVGSVGElement | null;
   if (!svg) return svgMarkup;
 
-  const fillPaint   = fillColor   !== undefined ? svgPaintFromValue(normalizeValue(fillColor),   'shape-asset-fill')   : null;
-  const strokePaint = strokeColor !== undefined ? svgPaintFromValue(normalizeValue(strokeColor), 'shape-asset-stroke') : null;
+  const idPrefix = opts.idPrefix ?? 'shape-asset';
+  const fillPaint   = fillColor   !== undefined ? svgPaintFromValue(normalizeValue(fillColor),   `${idPrefix}-fill`)   : null;
+  const strokePaint = strokeColor !== undefined ? svgPaintFromValue(normalizeValue(strokeColor), `${idPrefix}-stroke`) : null;
 
-  svg.querySelectorAll<SVGElement>('*').forEach((node) => {
+  // Detect whether this SVG uses white purely as inner cutout/glyph accents
+  // alongside non-white colored fills (like Doory's badges & stickers).
+  const nodes = Array.from(svg.querySelectorAll<SVGElement>('*'));
+  const hasNonWhiteFill = nodes.some(node => {
+    const f = node.getAttribute('fill') || node.style.fill;
+    return !!f && f !== 'none' && !isWhiteColor(f);
+  });
+  const keepWhite = opts.preserveWhiteCutouts !== false && hasNonWhiteFill;
+
+  nodes.forEach((node) => {
     if (fillPaint) {
       const attrFill = node.getAttribute('fill');
-      if (attrFill && attrFill !== 'none') node.setAttribute('fill', fillPaint.paint);
+      if (attrFill && attrFill !== 'none' && !(keepWhite && isWhiteColor(attrFill))) {
+        node.setAttribute('fill', fillPaint.paint);
+      }
       // `.style.fill` reads/writes the `fill:` component of a `style="..."`
       // attribute specifically (not the `fill` presentation attribute
       // above) -- Inkscape puts color info here, not as bare attributes.
-      if (node.style.fill && node.style.fill !== 'none') node.style.fill = fillPaint.paint;
+      if (node.style.fill && node.style.fill !== 'none' && !(keepWhite && isWhiteColor(node.style.fill))) {
+        node.style.fill = fillPaint.paint;
+      }
     }
     if (strokePaint) {
       const attrStroke = node.getAttribute('stroke');
-      if (attrStroke && attrStroke !== 'none') node.setAttribute('stroke', strokePaint.paint);
-      if (node.style.stroke && node.style.stroke !== 'none') node.style.stroke = strokePaint.paint;
+      if (attrStroke && attrStroke !== 'none' && !(keepWhite && isWhiteColor(attrStroke))) {
+        node.setAttribute('stroke', strokePaint.paint);
+      }
+      if (node.style.stroke && node.style.stroke !== 'none' && !(keepWhite && isWhiteColor(node.style.stroke))) {
+        node.style.stroke = strokePaint.paint;
+      }
     }
   });
 
