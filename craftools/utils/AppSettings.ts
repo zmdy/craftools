@@ -56,6 +56,11 @@ export interface AppSettingsData {
   // _buildSectionClusters() and BaseTool.ts's _renderSinglePanelSection().
   ctxBarPanelMode: 'quickEdit' | 'panelShortcuts';
 
+  // Desktop footer behaviour: 'tools' = fixed tool drag buttons (default),
+  // 'panelShortcuts' = dynamically swap footer buttons to section shortcuts
+  // for the currently-selected element's properties panel.
+  footerMode: 'tools' | 'panelShortcuts';
+
   // Properties-panel accordions
   allowMultipleAccordions: boolean;
 
@@ -88,6 +93,7 @@ const DEFAULTS: AppSettingsData = {
   defaultIconPack: 'material-symbols',
   ctxBarMode: 'floating',
   ctxBarPanelMode: 'quickEdit',
+  footerMode: 'tools',
   allowMultipleAccordions: true,
   uiLayout: 'classic',
   uiTheme: 'orange',

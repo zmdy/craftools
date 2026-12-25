@@ -18,6 +18,8 @@ import { I18n } from '../settings/Translations.js';
 import { ToolRegistry } from './ToolRegistry';
 import { getMobileFooterTools, resolveManifestLabel } from './ToolManifest.js';
 import { PropertyRenderer } from './PropertyRenderer';
+import { AppSettings } from './AppSettings.js';
+import { PanelShell } from './PanelShell.js';
 import { tr } from './i18nLabel';
 import './MobileToolbar_Translations.js';
 
@@ -220,13 +222,14 @@ export class MobileToolbar {
    */
   static showPageMode(pageEl: HTMLElement): void {
     if (!this._footer) return;
-    if (this._activeType !== 'page') {
+    if (!this._savedFooterChildren) {
       // Stash whatever's currently in the footer (the tool-list <li>s on
       // mobile, or the original static drag-and-drop buttons on desktop)
       // so exitPageMode() can restore the SAME nodes -- see its own
       // comment for why this matters on desktop.
       this._savedFooterChildren = Array.from(this._footer.children) as HTMLElement[];
     }
+    this._footer.classList.remove('ct-footer-shortcuts-active');
     this._activeElement = null;
     this._activeType    = 'page';
     this._activePageEl  = pageEl;
@@ -248,6 +251,118 @@ export class MobileToolbar {
     this.closeMiniPanel();
     this._updateScrollReserve();
     this._renderPageThumbnails(true);
+  }
+
+  /**
+   * Desktop footer shortcut mode (`AppSettings.footerMode === 'panelShortcuts'`).
+   * Swaps the desktop footer buttons for one icon+label shortcut button per
+   * schema section of the selected element, reattaching the exact same saved
+   * drag-and-drop nodes when deselected or switched back to 'tools'.
+   */
+  static showDesktopElementShortcuts(element: CraftoolsEl, toolType: string): void {
+    if (this.isMobile() || !this._footer) return;
+    if (AppSettings.get('footerMode') !== 'panelShortcuts') {
+      this.exitDesktopElementShortcuts();
+      return;
+    }
+
+    const ToolClass = ToolRegistry.get(toolType)?.tool;
+    if (!ToolClass) {
+      this.exitDesktopElementShortcuts();
+      return;
+    }
+
+    const sections = ToolClass.getDisplaySchema(element).filter((s: { icon?: string }) => !!s.icon);
+    if (!sections.length) {
+      this.exitDesktopElementShortcuts();
+      return;
+    }
+
+    // Preserve the original footer DOM nodes (listeners survive detach/reattach).
+    if (!this._savedFooterChildren) {
+      this._savedFooterChildren = Array.from(this._footer.children) as HTMLElement[];
+    }
+    this._footer.classList.remove('ct-page-strip-active');
+    this._footer.classList.add('ct-footer-shortcuts-active');
+    this._footer.style.setProperty('justify-content', 'flex-start', 'important');
+    this._footer.style.setProperty('overflow-x', 'auto', 'important');
+    this._footer.style.setProperty('gap', '4px', 'important');
+
+    this._activeElement = element;
+    this._activeType    = 'desktop-shortcuts';
+    this._activePageEl  = null;
+
+    let activeKey = PropertyRenderer.getActiveSection(element);
+    if (!activeKey || !sections.some((s: { section: string }) => s.section === activeKey)) {
+      activeKey = sections[0].section;
+      PropertyRenderer.setActiveSection(element, activeKey);
+    }
+
+    this._footer.innerHTML = '';
+    const buttons: HTMLButtonElement[] = [];
+
+    sections.forEach((sec: { section: string; i18nKey?: string; icon: string }) => {
+      const title = tr(sec.i18nKey, sec.section);
+      const li = document.createElement('li');
+      li.className = 'mobile-toolbar-item ct-footer-shortcut-item';
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'mobile-toolbar-btn ct-footer-shortcut-btn' + (sec.section === activeKey ? ' active' : '');
+      btn.title = title;
+      btn.innerHTML = `
+        <span class="material-symbols-outlined">${sec.icon}</span>
+        <span class="mobile-toolbar-label">${title}</span>
+      `;
+      btn.addEventListener('click', () => {
+        PropertyRenderer.setActiveSection(element, sec.section);
+        buttons.forEach(b => b.classList.toggle('active', b === btn));
+
+        const panelBody = PanelShell.getBody();
+        if (panelBody) {
+          if (AppSettings.get('ctxBarPanelMode') === 'panelShortcuts') {
+            ToolClass.renderPropertiesPanel(panelBody, element);
+          } else {
+            // Ensure full panel is rendered, then expand & scroll to the matching accordion
+            if (!panelBody.children.length || panelBody._ctRenderedElement !== element) {
+              ToolClass.renderPropertiesPanel(panelBody, element);
+            }
+            const targetId = PropertyRenderer.sectionId(sec.section);
+            const acc = panelBody.querySelector<HTMLElement>(`[data-ct-section="${targetId}"]`);
+            if (acc) {
+              if (!AppSettings.get('allowMultipleAccordions')) {
+                panelBody.querySelectorAll<HTMLElement>('.ct-accordion.open').forEach(other => {
+                  if (other !== acc) other.classList.remove('open');
+                });
+              }
+              acc.classList.add('open');
+              acc.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            }
+          }
+        }
+        PanelShell.open({ mobileModal: false });
+      });
+      buttons.push(btn);
+      li.appendChild(btn);
+      this._footer!.appendChild(li);
+    });
+  }
+
+  /** Restores the original desktop footer tool buttons from desktop-shortcuts mode. */
+  static exitDesktopElementShortcuts(): void {
+    if (this._activeType !== 'desktop-shortcuts') return;
+    if (this._footer) {
+      this._footer.classList.remove('ct-footer-shortcuts-active');
+      this._footer.style.removeProperty('justify-content');
+      this._footer.style.removeProperty('overflow-x');
+      this._footer.style.removeProperty('gap');
+      if (this._savedFooterChildren) {
+        this._footer.innerHTML = '';
+        this._savedFooterChildren.forEach(c => this._footer!.appendChild(c));
+      }
+    }
+    this._savedFooterChildren = null;
+    this._activeElement = null;
+    this._activeType = null;
   }
 
   /**

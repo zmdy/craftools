@@ -1224,3 +1224,48 @@ body.is-setup-mode .ct-split-rail {
 [data-theme="dark"][data-ui-layout="floating"] .ct-split-rail {
     background-color: var(--ct-glass-bg) !important;
 }
+
+/* Desktop footer property-panel shortcuts mode (`AppSettings.footerMode === 'panelShortcuts'`) */
+.footer-nav ul.ct-footer-shortcuts-active {
+    display: flex !important;
+    flex-wrap: nowrap !important;
+    align-items: center;
+    padding: 0 10px;
+    scrollbar-width: none;
+}
+.footer-nav ul.ct-footer-shortcuts-active::-webkit-scrollbar { display: none; }
+.footer-nav ul.ct-footer-shortcuts-active > li.ct-footer-shortcut-item {
+    flex: 0 0 auto !important;
+}
+.ct-footer-shortcut-btn {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    padding: 6px 10px;
+    min-width: 60px;
+    border-radius: 10px;
+    border: none;
+    background: transparent;
+    color: var(--text-secondary);
+    cursor: pointer;
+    transition: background 0.12s ease, color 0.12s ease;
+}
+.ct-footer-shortcut-btn:hover {
+    background: var(--bg-input);
+    color: var(--text-primary);
+}
+.ct-footer-shortcut-btn.active {
+    background: var(--accent-subtle, rgba(249, 115, 22, 0.14));
+    color: var(--accent, #f97316);
+}
+.ct-footer-shortcut-btn .material-symbols-outlined {
+    font-size: 19px;
+    line-height: 1;
+}
+.ct-footer-shortcut-btn .mobile-toolbar-label {
+    font-size: 10px;
+    font-weight: 600;
+    white-space: nowrap;
+}

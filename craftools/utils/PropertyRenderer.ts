@@ -417,6 +417,10 @@ export class PropertyRenderer {
 
   // ── Utilities ───────────────────────────────────────────────────────────────
 
+  static sectionId(sectionName: string): string {
+    return `ct-section-${PropertyRenderer._slug(sectionName)}`;
+  }
+
   private static _slug(text: string): string {
     return text.toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, '');
   }

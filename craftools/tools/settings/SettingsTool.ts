@@ -447,6 +447,7 @@ export class SettingsTool {
       autoCenter:      cur.defaultAutoCenterOnSelect,
       ctxBarMode:      cur.ctxBarMode,
       ctxBarPanelMode: cur.ctxBarPanelMode,
+      footerMode:      cur.footerMode,
       allowMultipleAccordions: cur.allowMultipleAccordions,
       uiLayout:        cur.uiLayout,
       uiTheme:         cur.uiTheme,
@@ -506,6 +507,12 @@ export class SettingsTool {
         const toolType  = selected?.getAttribute('data-craftool') ?? '';
         const tool      = toolType ? ToolRegistry.get(toolType)?.tool : undefined;
         if (panelBody && selected && tool) tool.renderPropertiesPanel(panelBody, selected);
+        break;
+      }
+      case 'footerMode': {
+        const mode = value as 'tools' | 'panelShortcuts';
+        AppSettings.set({ footerMode: mode });
+        document.dispatchEvent(new CustomEvent('craftools-footer-mode-change', { detail: { mode } }));
         break;
       }
       case 'allowMultipleAccordions':
@@ -626,6 +633,14 @@ export class SettingsTool {
             options: [
               { value: 'quickEdit',      label: s('ctxBarPanelModeQuickEdit'),      i18nKey: 'settingsTool.ctxBarPanelModeQuickEdit',      icon: 'tune' },
               { value: 'panelShortcuts', label: s('ctxBarPanelModePanelShortcuts'), i18nKey: 'settingsTool.ctxBarPanelModePanelShortcuts', icon: 'view_agenda' },
+            ],
+          },
+          {
+            type: 'pill-group', key: 'footerMode', label: s('fieldFooterMode'), i18nKey: 'settingsTool.fieldFooterMode',
+            direction: 'vertical',
+            options: [
+              { value: 'tools',          label: s('footerModeTools'),          i18nKey: 'settingsTool.footerModeTools',          icon: 'widgets' },
+              { value: 'panelShortcuts', label: s('footerModePanelShortcuts'), i18nKey: 'settingsTool.footerModePanelShortcuts', icon: 'view_agenda' },
             ],
           },
         ],

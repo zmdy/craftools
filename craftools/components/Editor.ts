@@ -195,6 +195,18 @@ export class Craftools_Editor extends HTMLElement {
     // Start background deployment version poller & cache manager
     VersionCheckEngine.startMonitoring();
 
+    // Sync desktop footer immediately when user toggles Settings -> Tela -> Comportamento do rodapé
+    document.addEventListener('craftools-footer-mode-change', () => {
+      if (PanelShell.isMobile()) return;
+      const selected = this.querySelector<HTMLElement>('craftools-element.craftools-selected');
+      const toolType = selected?.getAttribute('data-craftool') ?? '';
+      if (AppSettings.get('footerMode') === 'panelShortcuts' && selected && toolType) {
+        MobileToolbar.showDesktopElementShortcuts(selected, toolType);
+      } else {
+        MobileToolbar.exitDesktopElementShortcuts();
+      }
+    });
+
     // Check if page reloaded due to emergency auto-heal
     this._checkEmergencyDraftRestore();
   }
@@ -911,6 +923,9 @@ export class Craftools_Editor extends HTMLElement {
           PanelShell.setTitle(I18n.t(toolDef.label) || toolDef.label);
           if (panelBody)  tool.renderPropertiesPanel(panelBody, el);
           openPanelMenu();
+          if (!isMobile() && AppSettings.get('footerMode') === 'panelShortcuts') {
+            MobileToolbar.showDesktopElementShortcuts(el, toolType);
+          }
           this.activePage = null;
 
           if (this._panelSyncHandler && this._panelSyncTarget) {
@@ -968,6 +983,7 @@ export class Craftools_Editor extends HTMLElement {
       // showing stale controls for an element that no longer exists/is
       // selected.
       if (document.querySelector('craftools-element.craftools-selected')) return;
+      MobileToolbar.exitDesktopElementShortcuts();
       PanelShell.close();
       // Deselecting an element (delete, click empty canvas, etc.) closes
       // whatever properties panel was showing it -- the sidebar/footer tool
