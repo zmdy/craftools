@@ -576,6 +576,33 @@ export class SettingsTool {
               { value: 'indigo', label: s('uiThemeIndigo'), i18nKey: 'settingsTool.uiThemeIndigo', icon: 'palette' },
             ],
           },
+          { type: 'divider', key: 'interface-behavior-divider', label: s('dividerBehavior'), i18nKey: 'settingsTool.dividerBehavior', icon: 'tune' },
+          { type: 'toggle', key: 'autoCenter', label: s('fieldAutoCenter'), i18nKey: 'settingsTool.fieldAutoCenter' },
+          { type: 'toggle', key: 'allowMultipleAccordions', label: s('fieldAllowMultipleAccordions'), i18nKey: 'settingsTool.fieldAllowMultipleAccordions' },
+          {
+            type: 'pill-group', key: 'ctxBarMode', label: s('fieldCtxBarMode'), i18nKey: 'settingsTool.fieldCtxBarMode',
+            direction: 'vertical',
+            options: [
+              { value: 'floating', label: s('ctxBarModeFloating'), i18nKey: 'settingsTool.ctxBarModeFloating', icon: 'push_pin' },
+              { value: 'fixed',    label: s('ctxBarModeFixed'),    i18nKey: 'settingsTool.ctxBarModeFixed',    icon: 'dock_to_bottom' },
+            ],
+          },
+          {
+            type: 'pill-group', key: 'ctxBarPanelMode', label: s('fieldCtxBarPanelMode'), i18nKey: 'settingsTool.fieldCtxBarPanelMode',
+            direction: 'vertical',
+            options: [
+              { value: 'quickEdit',      label: s('ctxBarPanelModeQuickEdit'),      i18nKey: 'settingsTool.ctxBarPanelModeQuickEdit',      icon: 'tune' },
+              { value: 'panelShortcuts', label: s('ctxBarPanelModePanelShortcuts'), i18nKey: 'settingsTool.ctxBarPanelModePanelShortcuts', icon: 'view_agenda' },
+            ],
+          },
+          {
+            type: 'pill-group', key: 'footerMode', label: s('fieldFooterMode'), i18nKey: 'settingsTool.fieldFooterMode',
+            direction: 'vertical',
+            options: [
+              { value: 'tools',          label: s('footerModeTools'),          i18nKey: 'settingsTool.footerModeTools',          icon: 'widgets' },
+              { value: 'panelShortcuts', label: s('footerModePanelShortcuts'), i18nKey: 'settingsTool.footerModePanelShortcuts', icon: 'view_agenda' },
+            ],
+          },
         ],
       },
       {
@@ -604,45 +631,6 @@ export class SettingsTool {
           { type: 'toggle', key: 'snapEnabled', label: s('fieldSnapEnabled'), i18nKey: 'settingsTool.fieldSnapEnabled' },
           { type: 'divider', key: 'snap-align-divider', label: s('fieldSnapAlign'), i18nKey: 'settingsTool.fieldSnapAlign', icon: 'filter_center_focus' },
           { type: 'content-align', key: 'snapAlign' },
-        ],
-      },
-      {
-        section: s('sectionCanvas'),
-        i18nKey: 'settingsTool.sectionCanvas',
-        icon: 'crop_free',
-        fields: [
-          { type: 'toggle', key: 'autoCenter', label: s('fieldAutoCenter'), i18nKey: 'settingsTool.fieldAutoCenter' },
-          { type: 'toggle', key: 'allowMultipleAccordions', label: s('fieldAllowMultipleAccordions'), i18nKey: 'settingsTool.fieldAllowMultipleAccordions' },
-          // No leading `divider` here (unlike e.g. snap-align-divider above) --
-          // pill-group.field.ts already renders its own `label` as a
-          // `.craftools-label` above its buttons (see that field's render()),
-          // so a same-labeled divider right before it just repeated the same
-          // text twice (once with the divider's icon+.ct-sublabel styling,
-          // once as the field's own plain label) instead of adding anything.
-          {
-            type: 'pill-group', key: 'ctxBarMode', label: s('fieldCtxBarMode'), i18nKey: 'settingsTool.fieldCtxBarMode',
-            direction: 'vertical',
-            options: [
-              { value: 'floating', label: s('ctxBarModeFloating'), i18nKey: 'settingsTool.ctxBarModeFloating', icon: 'push_pin' },
-              { value: 'fixed',    label: s('ctxBarModeFixed'),    i18nKey: 'settingsTool.ctxBarModeFixed',    icon: 'dock_to_bottom' },
-            ],
-          },
-          {
-            type: 'pill-group', key: 'ctxBarPanelMode', label: s('fieldCtxBarPanelMode'), i18nKey: 'settingsTool.fieldCtxBarPanelMode',
-            direction: 'vertical',
-            options: [
-              { value: 'quickEdit',      label: s('ctxBarPanelModeQuickEdit'),      i18nKey: 'settingsTool.ctxBarPanelModeQuickEdit',      icon: 'tune' },
-              { value: 'panelShortcuts', label: s('ctxBarPanelModePanelShortcuts'), i18nKey: 'settingsTool.ctxBarPanelModePanelShortcuts', icon: 'view_agenda' },
-            ],
-          },
-          {
-            type: 'pill-group', key: 'footerMode', label: s('fieldFooterMode'), i18nKey: 'settingsTool.fieldFooterMode',
-            direction: 'vertical',
-            options: [
-              { value: 'tools',          label: s('footerModeTools'),          i18nKey: 'settingsTool.footerModeTools',          icon: 'widgets' },
-              { value: 'panelShortcuts', label: s('footerModePanelShortcuts'), i18nKey: 'settingsTool.footerModePanelShortcuts', icon: 'view_agenda' },
-            ],
-          },
         ],
       },
       {
