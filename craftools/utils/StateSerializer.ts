@@ -323,8 +323,15 @@ export class StateSerializer {
         }
         
         // 2. Restore dataset
-        // Clear dataset keys that no longer exist
+        // Clear dataset keys that no longer exist — NEVER delete keys managed
+        // via `elState.attributes` above (`data-craftool`, `data-locked`) or
+        // `elState.id` (`data-ct-id`). Since `data-*` attributes share the
+        // `dataset` map, deleting `craftool` here silently wiped out the
+        // `data-craftool` attribute Step 1 just restored whenever an imported
+        // file didn't duplicate it inside `dataset`, breaking ToolRegistry
+        // dispatch and leaving the properties panel blank.
         Object.keys(el.dataset).forEach(key => {
+          if (key === 'craftool' || key === 'locked' || key === 'ctId') return;
           if (!(key in elState.dataset)) delete el!.dataset[key];
         });
         for (const [key, val] of Object.entries(elState.dataset)) {
@@ -349,8 +356,13 @@ export class StateSerializer {
           } catch { /* corrupted ctState -- leave _ctState as-is */ }
         }
 
-        // 4. Restore style
+        // 4. Restore style (defensively keep core positioning defaults if an
+        // imported .craftools sample omitted them from cssText).
         el.style.cssText = elState.cssText;
+        if (!el.style.position) el.style.position = 'absolute';
+        if (!el.style.display)  el.style.display  = 'block';
+        if (!el.style.top)      el.style.top      = '0px';
+        if (!el.style.left)     el.style.left     = '0px';
 
         // 5. Restore Inner Content -- via contentArea, not children[0] (see
         // serialize()'s comment re: .ct-bg-layer shifting the real content
