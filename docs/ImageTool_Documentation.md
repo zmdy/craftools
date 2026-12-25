@@ -1,12 +1,12 @@
 # CrafTools: ImageTool Documentation
 
 ## Overview
-The \`ImageTool\` in CrafTools is a highly polished, modular component designed to provide full visual manipulation of images. Inspired by professional editors, it supports internal positioning, scaling, custom CSS filters, and a dynamic interaction model.
+`ImageTool` handles visual manipulation of images in CrafTools. It supports internal positioning, scaling, CSS filters, and direct pointer/scroll editing.
 
 ## Modular Architecture (SRP)
-To adhere to the Single Responsibility Principle, the image tool logic is decoupled into multiple specialized modules within the \`craftools/tools/image/\` directory:
+Image tool logic is split into four modules inside `craftools/tools/image/`:
 
-- \`ImageTool.js\`: The main orchestrator. Handles injecting the tool into the DOM, generating the property panel UI, and communicating with the global CrafTools ecosystem.
+- `ImageTool.js`: Main orchestrator. Injects the tool into the DOM, generates the property panel UI, and communicates with CrafTools.
 - \`ImageTool_Translations.js\`: Houses the localization dictionaries for the tool's labels, ensuring multi-language support (i18n).
 - \`ImageFilters.js\`: Dedicated to managing CSS filters (brightness, contrast, saturation, hue-rotation, blur, etc.) and object-fit alignments (contain, cover, fill).
 - \`ImageTransform.js\`: Manages the complex logic of internal image transformations (Scale, Translate, Rotate) and user interactions (Scroll, Pointer Drag).

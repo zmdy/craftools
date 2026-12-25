@@ -12,49 +12,49 @@
 
 ---
 
-**CrafTool Studio** is a web-based graphic editing engine built specifically to meet the demands of custom stationery, design studios, and album producers. The system offers a rich interface, allowing the manipulation of visual elements with millimeter precision, and optimized export for professional printing.
+CrafTool Studio is a web-based graphic editor for custom stationery, design studios, and album production. It manipulates visual elements with millimeter precision and exports print-ready files.
 
 ## Key Features
 
-### Advanced Image Manipulation
-*   **Free Transformations**: Zoom, pan, and rotate images within dynamic containers.
-*   **Native CSS Filters**: Real-time adjustment of brightness, contrast, saturation, and grayscale.
-*   **Background Blur (Smart Fill)**: Automatically generates a blurred background from the main image to fill empty spaces or create visual depth.
-*   **Cropping & Framing**: Support for different `object-fit` modes (Cover, Contain).
+### Image Manipulation
+* Zoom, pan, and rotate images inside dynamic containers.
+* Real-time CSS filters for brightness, contrast, saturation, and grayscale.
+* Background blur (Smart Fill) generated from the main image to fill empty areas or add depth.
+* Cropping and framing with `object-fit` modes (`cover`, `contain`).
 
-### Text and Typography Tools
-*   **In-Place Editing**: Direct editing on the canvas with support for custom Google Fonts.
-*   **Complete Styling**: Control over colors, alignments, sizes, and layers (z-index).
+### Text and Typography
+* In-place canvas editing with Google Fonts and custom API fonts.
+* Controls for color, alignment, size, and stacking order (`z-index`).
 
 ### Album and Grid Generator (AlbumTool)
-*   **Layout Automation**: Intelligent engine that automatically calculates the number of photos per page based on paper size (A4, A5, etc.).
-*   **Business Card Mode**: Creation of synchronized grids where editing one card instantly reflects on all others on the page.
-*   **Interactive Grid**: Reordering of slots via Drag-and-Drop.
+* Calculates photos per page from the selected paper size (A4, A5, and others).
+* Synchronized business card grids where editing one card updates every copy on the page.
+* Drag-and-drop slot reordering.
 
 ## Technical Architecture
 
-CrafTools was built following **Object-Oriented** principles and **Modern Componentization**, ensuring extensibility and performance.
+CrafTools uses Object-Oriented modules and native Web Components.
 
 ### Web Components Core
-The heart of the system is the `<craftools-element>`, a Custom Element that encapsulates:
-*   **Interactivity**: Native drag, resize, and rotate systems.
-*   **Isolation**: Protected internal structure that separates the actual content from the UI controls.
-*   **Precision**: Support for native CSS units (`mm`, `px`, `cm`), ensuring that what you see on the screen is exactly what will be printed.
+The core element is `<craftools-element>`, a Custom Element that handles:
+* Drag, resize, and rotate interactions.
+* Separation between element content and UI controls.
+* Native CSS units (`mm`, `px`, `cm`) so screen dimensions match print output.
 
 ### Inheritance System (BaseTool)
-All tools (Image, Text, Album) inherit from a common `BaseTool`. This allows:
-*   **Standardized Interface**: Border, rounding, padding, and z-index sections are shared and consistent.
-*   **Style Copy/Paste**: A global system that allows copying complex properties from one element and pasting them onto another compatible type.
+Tools (Image, Text, Album, and others) extend `BaseTool`, which gives them:
+* Shared border, radius, padding, and `z-index` controls.
+* Global style copy and paste across compatible element types.
 
 ### Grid Engine (LayoutGrid)
-A decoupled utility that uses **CSS Grid** to render complex layouts with absolute precision, respecting margins, bleeds, and spacing defined in templates.
+A decoupled utility using CSS Grid to lay out templates with margins, bleeds, and spacing.
 
 ## Export & Printing (PdfExport)
 
-The CrafTools export engine is not just a screen "print". It features a **Flattening System**:
-1.  **Serialization**: Converts dynamic Web Components into clean, static HTML/CSS.
-2.  **Media Optimization**: Ensures images maintain their resolution and applied filters.
-3.  **Page Precision**: Applies dynamic `@page` directives so the browser understands the exact paper size of each project page.
+`PdfExport` flattens dynamic elements into static output before printing:
+1. Converts Web Components into static HTML/CSS.
+2. Preserves image resolution and applied filters.
+3. Adds `@page` rules so the browser uses each page's exact paper size.
 
 ## Getting Started
 
@@ -108,11 +108,11 @@ npm run typecheck   # TS check without emitting files (use in CI or pre-commit)
 
 ## Development Guide
 
-*   **Language**: Vanilla JavaScript (ES6+), incrementally migrating to TypeScript.
-*   **Build**: Vite 8 + TypeScript 5 (`npm run dev` / `npm run build`).
-*   **Styling**: Modern CSS (Variables, Grid, Flexbox).
-*   **UI Assets**: Material Symbols for icons and DM Sans typography.
-*   **Interactions**: PointerEvents for hybrid mouse and touch support.
+* Language: Vanilla JavaScript (ES6+), migrating incrementally to TypeScript.
+* Build: Vite 8 and TypeScript 5 (`npm run dev`, `npm run build`).
+* Styling: CSS variables, Grid, and Flexbox.
+* UI assets: Material Symbols icons and DM Sans font.
+* Interactions: PointerEvents for mouse and touch input.
 
 ## License
 

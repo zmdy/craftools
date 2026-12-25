@@ -1,6 +1,6 @@
 # Guia de Integração Independente do Motor CrafTools
 
-Este documento é um guia técnico e de referência completo para desenvolvedores que desejam integrar, reutilizar ou estender as bibliotecas e o ecossistema do **CrafTools** em sistemas independentes, ou implementar novas ferramentas ("tools") no editor.
+Este documento é um guia técnico para desenvolvedores que desejam integrar, reutilizar ou estender as bibliotecas do **CrafTools** em sistemas independentes, ou implementar novas ferramentas ("tools") no editor.
 
 ---
 
@@ -401,4 +401,4 @@ Abra `craftools/components/Editor.js`.
 </html>
 ```
 
-Através deste método de integração, você pode construir suas próprias barras de ferramentas, usar layouts de renderização customizados no front-end, e aproveitar toda a infraestrutura otimizada de física de drag/resize/rotate e controle de histórico robusta desenvolvida no motor CrafTools.
+Com este método de integração, você pode construir suas próprias barras de ferramentas, usar layouts customizados no front-end e reaproveitar a física de drag/resize/rotate e o controle de histórico do CrafTools.

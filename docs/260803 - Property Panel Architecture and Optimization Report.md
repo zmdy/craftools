@@ -8,13 +8,13 @@
 
 ## 1. Executive Summary
 
-This report provides a comprehensive architectural evaluation of the CrafTools property panel subsystem. It categorizes all 23 tool subdirectories, examines the dual rendering models currently in place, identifies architectural technical debt and state synchronization challenges, and proposes a structured 4-phase refactoring roadmap to modernize and standardize the property panel codebase across the application.
+This report evaluates the CrafTools property panel subsystem. It categorizes all 23 tool subdirectories, examines the two rendering models currently in place, identifies technical debt and state sync issues, and proposes a 4-phase refactoring plan to standardize the property panel code.
 
 ---
 
 ## 2. Tool Architecture Inventory & Categorization
 
-The 23 tool subdirectories in `craftools/craftools/tools` are divided into three distinct architectural categories based on their construction paradigm and integration with `BaseTool` and `PropertyRenderer`.
+The 23 tool subdirectories in `craftools/craftools/tools` fall into three categories based on how they integrate with `BaseTool` and `PropertyRenderer`.
 
 ### Summary Matrix
 
@@ -22,7 +22,7 @@ The 23 tool subdirectories in `craftools/craftools/tools` are divided into three
 | :--- | :---: | :--- | :--- |
 | **1. Schema-Driven Tools** | 16 | `barcode`, `curvedtext`, `emoji`, `emojikitchen`, `icon`, `image`, `lettering`, `line`, `minicalendar`, `paper`, `qrcode`, `shape`, `stamp`, `table`, `text`, `variablecontent` | Extend `BaseTool`, implement `getPropertySchema(el)`, rendered via `PropertyRenderer.render()`. |
 | **2. Imperative / Legacy Tools** | 6 | `agenda`, `album`, `calendar`, `generator`, `imageslicer`, `page` | Bypass `BaseTool` schema, take over `#panel-body` imperatively via `setup()` or raw HTML, build accordions via `PanelUI.accordion()`. |
-| **3. Hybrid / Special Tools** | 1 | `settings` | System-level panel tool. Does not represent a canvas element, but leverages `PropertySchema` & `PropertyRenderer` via a synthetic DOM adapter (`fakeEl`). |
+| **3. Hybrid / Special Tools** | 1 | `settings` | System-level panel tool. Does not represent a canvas element, but uses `PropertySchema` and `PropertyRenderer` via a synthetic DOM adapter (`fakeEl`). |
 
 ---
 

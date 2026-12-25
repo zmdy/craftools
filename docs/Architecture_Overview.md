@@ -1,6 +1,6 @@
 # CrafTools: Architecture Overview
 
-This document provides a comprehensive mapping of the CrafTools visual editor's file structure, architectural patterns, and execution flow. CrafTools is designed as a modular, vanilla JavaScript WYSIWYG editor using modern Web Components and the Single Responsibility Principle (SRP).
+This document maps the CrafTools visual editor's file structure, architectural patterns, and execution flow. CrafTools is a modular vanilla JavaScript WYSIWYG editor built with Web Components and the Single Responsibility Principle (SRP).
 
 ## Project Structure
 
