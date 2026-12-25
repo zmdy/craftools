@@ -58,6 +58,8 @@ export class Craftools_Setup extends HTMLElement {
   private _samplesLoaded = false;
   /** Lowercased search box value; '' means "no filter". */
   private _searchQuery = '';
+  /** Active category filter pill (matched against `meta.notes`). '' means "all". */
+  private _activeCategory = '';
   /** How many of the (filtered) samples _renderSampleCards() currently shows. */
   private _visibleCount = SAMPLES_PAGE_SIZE;
 
@@ -82,6 +84,7 @@ export class Craftools_Setup extends HTMLElement {
     // slate -- an in-progress search/pagination state from a PRIOR visit
     // shouldn't silently survive a re-render the user didn't ask to filter.
     this._searchQuery   = '';
+    this._activeCategory = '';
     this._visibleCount  = SAMPLES_PAGE_SIZE;
 
     this.innerHTML = `
@@ -93,34 +96,60 @@ export class Craftools_Setup extends HTMLElement {
                 <option value="es" ${I18n.currentLang === 'es' ? 'selected' : ''}>ES-ES</option>
             </select>
         </div>
-        <div style="background: var(--bg-shell); padding: 40px 20px; border-radius: 16px; box-shadow: var(--shadow-xl); width: 100%; max-width: 960px; text-align: center; margin: auto;">
-            <h2 style="font-size: 24px; font-weight: 700; color: var(--text-primary); margin-bottom: 8px; font-family: 'DM Serif Display', serif;">${I18n.t('setup.title')}</h2>
-            <p style="color: var(--text-secondary); font-size: 14px;">${I18n.t('setup.samplesSubtitle')}</p>
+        <div style="background: var(--bg-shell); padding: 36px 24px; border-radius: 18px; box-shadow: var(--shadow-xl); width: 100%; max-width: 1020px; text-align: center; margin: auto;">
+            <h2 style="font-size: 26px; font-weight: 700; color: var(--text-primary); margin-bottom: 8px; font-family: 'DM Serif Display', serif;">${I18n.t('setup.title')}</h2>
+            <p style="color: var(--text-secondary); font-size: 14px; margin: 0;">${I18n.t('setup.samplesSubtitle')}</p>
             ${sampleUrls.length ? `
-            <div style="position: relative; max-width: 360px; margin: 20px auto 0;">
-                <span class="material-symbols-outlined" style="position: absolute; left: 10px; top: 50%; transform: translateY(-50%); font-size: 18px; color: var(--text-muted); pointer-events: none;">search</span>
-                <input type="text" id="sample-search-input" placeholder="${I18n.t('setup.searchPlaceholder')}" style="width: 100%; padding: 9px 12px 9px 34px; border-radius: 10px; background: var(--bg-input); border: 1px solid var(--border); color: var(--text-primary); font-family: 'DM Sans', sans-serif; font-size: 13px; box-sizing: border-box;">
-            </div>` : ''}
-            <div id="samples-grid" class="samples-grid" style="display: grid; gap: 16px; margin-top: 20px;">
+            <div style="position: relative; max-width: 400px; margin: 20px auto 0;">
+                <span class="material-symbols-outlined" style="position: absolute; left: 14px; top: 50%; transform: translateY(-50%); font-size: 18px; color: var(--text-muted); pointer-events: none;">search</span>
+                <input type="text" id="sample-search-input" placeholder="${I18n.t('setup.searchPlaceholder')}" style="width: 100%; padding: 10px 14px 10px 40px; border-radius: 999px; background: var(--bg-input); border: 1px solid var(--border); color: var(--text-primary); font-family: 'DM Sans', sans-serif; font-size: 13px; box-sizing: border-box;">
+            </div>
+            <div id="sample-category-chips" class="sample-category-chips"></div>` : ''}
+            <div id="samples-grid" class="samples-grid" style="display: grid; gap: 18px; margin-top: 20px;">
                 ${sampleUrls.length ? `<p id="samples-loading" style="grid-column: 1 / -1; color: var(--text-muted); font-size: 12px;">${I18n.t('setup.loadingSamples')}</p>` : ''}
             </div>
-            <div id="samples-load-more-wrap" style="margin-top: 18px;"></div>
+            <div id="samples-load-more-wrap" style="margin-top: 20px;"></div>
         </div>
     </div>
     <style>
-        .media-btn:hover { border-color: var(--accent) !important; transform: translateY(-2px); box-shadow: var(--shadow-lg) !important; }
-        /* Max 3 items per row on the sample-projects grid (down from the
-           previous auto-fit/minmax layout, which allowed 4+ on wide
-           screens) -- narrower viewports still degrade to 2/1 columns so
-           cards don't get squeezed unreadably thin. */
+        .media-btn:hover { border-color: var(--accent) !important; transform: translateY(-3px); box-shadow: var(--shadow-lg) !important; }
+        .media-btn:hover .sample-thumb img { transform: scale(1.03); }
         .samples-grid { grid-template-columns: repeat(3, 1fr); }
-        @media (max-width: 700px) { .samples-grid { grid-template-columns: repeat(2, 1fr); } }
-        @media (max-width: 440px) { .samples-grid { grid-template-columns: 1fr; } }
-        .sample-thumb { width: 100%; aspect-ratio: 4 / 3; border-radius: 8px; overflow: hidden; background: var(--bg-input); display: flex; align-items: center; justify-content: center; }
-        .sample-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+        @media (max-width: 780px) { .samples-grid { grid-template-columns: repeat(2, 1fr); } }
+        @media (max-width: 480px) { .samples-grid { grid-template-columns: 1fr; } }
+        .sample-thumb {
+            width: 100%; aspect-ratio: 4 / 3; border-radius: 10px; overflow: hidden;
+            background: var(--bg-input); display: flex; align-items: center; justify-content: center;
+            padding: 12px; box-sizing: border-box;
+        }
+        .sample-thumb img {
+            max-width: 100%; max-height: 100%; width: auto; height: auto;
+            object-fit: contain; display: block; border-radius: 4px;
+            box-shadow: 0 6px 18px rgba(15, 23, 42, 0.14);
+            transition: transform 0.2s ease;
+        }
+        .sample-category-chips {
+            display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 14px;
+        }
+        .sample-cat-chip {
+            padding: 6px 14px; border-radius: 999px; border: 1px solid var(--border);
+            background: var(--bg-panel); color: var(--text-secondary);
+            font-family: 'DM Sans', sans-serif; font-size: 12px; font-weight: 600;
+            cursor: pointer; transition: all 0.15s ease;
+        }
+        .sample-cat-chip:hover { border-color: var(--accent); color: var(--text-primary); }
+        .sample-cat-chip.active {
+            background: var(--accent); border-color: var(--accent); color: #ffffff;
+        }
+        .sample-card-badge {
+            display: inline-block; align-self: flex-start;
+            padding: 2px 8px; border-radius: 999px;
+            background: var(--bg-input); color: var(--text-muted);
+            font-size: 10px; font-weight: 700; letter-spacing: 0.4px; text-transform: uppercase;
+        }
         #sample-search-input:focus { outline: none; border-color: var(--accent); }
         .samples-load-more-btn {
-            padding: 9px 20px; border-radius: 10px; border: 1px solid var(--border);
+            padding: 9px 20px; border-radius: 999px; border: 1px solid var(--border);
             background: var(--bg-input); color: var(--text-primary); font-family: 'DM Sans', sans-serif;
             font-size: 13px; font-weight: 600; cursor: pointer; transition: all 0.15s;
         }
@@ -177,9 +206,37 @@ export class Craftools_Setup extends HTMLElement {
 
     if (!this.querySelector('#samples-grid')) return; // user already navigated away (e.g. clicked "Criar projeto novo")
 
-    this._samples = results.filter((s): s is SampleEntry => s !== null);
+    this._samples = results
+      .filter((s): s is SampleEntry => s !== null)
+      .sort((a, b) => a.url.localeCompare(b.url));
     this._samplesLoaded = true;
+    this._renderCategoryChips();
     this._renderSampleCards();
+  }
+
+  private _renderCategoryChips(): void {
+    const wrap = this.querySelector('#sample-category-chips');
+    if (!wrap) return;
+    const cats = [...new Set(this._samples.map(s => (s.meta.notes || '').trim()).filter(Boolean))];
+    if (cats.length < 2) {
+      wrap.innerHTML = '';
+      return;
+    }
+    const items = [{ key: '', label: I18n.t('setup.allCategories') || 'Todos' }, ...cats.map(c => ({ key: c, label: c }))];
+    wrap.innerHTML = '';
+    items.forEach(item => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'sample-cat-chip' + (this._activeCategory === item.key ? ' active' : '');
+      btn.textContent = item.label;
+      btn.addEventListener('click', () => {
+        this._activeCategory = item.key;
+        this._visibleCount = SAMPLES_PAGE_SIZE;
+        this._renderCategoryChips();
+        this._renderSampleCards();
+      });
+      wrap.appendChild(btn);
+    });
   }
 
   /**
@@ -201,11 +258,16 @@ export class Craftools_Setup extends HTMLElement {
     if (!grid) return;
 
     const q = this._searchQuery;
-    const filtered = q
-      ? this._samples.filter(s =>
-          s.meta.title.toLowerCase().includes(q) ||
-          Craftools_Setup._localizedDescription(s.meta).toLowerCase().includes(q))
-      : this._samples;
+    const cat = this._activeCategory;
+    const filtered = this._samples.filter(s => {
+      if (cat && (s.meta.notes || '').trim() !== cat) return false;
+      if (!q) return true;
+      return (
+        s.meta.title.toLowerCase().includes(q) ||
+        (s.meta.notes || '').toLowerCase().includes(q) ||
+        Craftools_Setup._localizedDescription(s.meta).toLowerCase().includes(q)
+      );
+    });
 
     const visible = filtered.slice(0, this._visibleCount);
 
@@ -214,7 +276,7 @@ export class Craftools_Setup extends HTMLElement {
     if (!this._samplesLoaded && Object.keys(SAMPLE_PROJECT_URLS).length) {
       // Still loading (first call, before _loadSamples() resolves).
       grid.innerHTML = `<p id="samples-loading" style="grid-column: 1 / -1; color: var(--text-muted); font-size: 12px;">${I18n.t('setup.loadingSamples')}</p>`;
-    } else if (q && this._samples.length && !filtered.length) {
+    } else if ((q || cat) && this._samples.length && !filtered.length) {
       // Only shown when there IS a search term filtering out otherwise-
       // present samples -- if every sample simply failed to load (or none
       // are bundled at all), there's no search to blame, so this stays
@@ -232,11 +294,14 @@ export class Craftools_Setup extends HTMLElement {
               ? `<img src="${sample.meta.thumbnail}" alt="">`
               : `<span class="material-symbols-outlined" style="font-size: 32px; color: var(--text-muted);">image</span>`}
           </div>
-          <h3 style="margin: 0; font-size: 15px; font-weight: 600;">${Craftools_Setup._escapeHtml(sample.meta.title)}</h3>
-          ${(() => {
-            const desc = Craftools_Setup._localizedDescription(sample.meta);
-            return desc ? `<p style="margin: 0; font-size: 12px; color: var(--text-secondary); text-align: left;">${Craftools_Setup._escapeHtml(desc)}</p>` : '';
-          })()}
+          <div style="display:flex;flex-direction:column;gap:4px;text-align:left;padding:0 2px;">
+            ${sample.meta.notes ? `<span class="sample-card-badge">${Craftools_Setup._escapeHtml(sample.meta.notes)}</span>` : ''}
+            <h3 style="margin: 2px 0 0; font-size: 15px; font-weight: 700;">${Craftools_Setup._escapeHtml(sample.meta.title)}</h3>
+            ${(() => {
+              const desc = Craftools_Setup._localizedDescription(sample.meta);
+              return desc ? `<p style="margin: 0; font-size: 12px; color: var(--text-secondary); line-height: 1.4;">${Craftools_Setup._escapeHtml(desc)}</p>` : '';
+            })()}
+          </div>
         `;
         card.addEventListener('click', (e: Event) => {
           e.preventDefault();
