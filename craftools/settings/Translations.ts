@@ -80,6 +80,7 @@ export const Translations: Record<string, TranslationDict> = {
             searchTools: "Buscar ferramentas...",
             noToolsFound: "Nenhuma ferramenta encontrada",
             imageSlicer: "Fatiador de Imagem",
+            photoMask: "Foto em Forma",
             curvedText: "Texto em Curva",
             stamp: "Carimbo / Selo",
             projectInfoTool: "Informações do projeto"
@@ -285,6 +286,7 @@ export const Translations: Record<string, TranslationDict> = {
             searchTools: "Search tools...",
             noToolsFound: "No tools found",
             imageSlicer: "Image Slicer",
+            photoMask: "Shape Photo",
             curvedText: "Curved Text",
             stamp: "Stamp / Seal",
             projectInfoTool: "Project Info"
@@ -485,6 +487,7 @@ export const Translations: Record<string, TranslationDict> = {
             searchTools: "Buscar herramientas...",
             noToolsFound: "No se encontraron herramientas",
             imageSlicer: "Cortador de Imagen",
+            photoMask: "Foto en Forma",
             curvedText: "Texto Curvo",
             stamp: "Sello / Timbre",
             projectInfoTool: "Información del proyecto"

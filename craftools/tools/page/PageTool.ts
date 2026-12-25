@@ -219,6 +219,9 @@ export class PageTool {
         } else if (toolType === 'stamp') {
           const mod = await import('../stamp/StampTool.js') as AnyMod;
           el = mod['StampTool'].createElement(toolType, editor) as HTMLElement;
+        } else if (toolType === 'photomask') {
+          const mod = await import('../photomask/PhotoMaskTool.js') as AnyMod;
+          el = mod['PhotoMaskTool'].createElement(toolType, editor) as HTMLElement;
         } else if (toolType === 'lettering') {
           const mod = await import('../lettering/LetteringTool.js') as AnyMod;
           el = mod['LetteringTool'].createElement(toolType, editor) as HTMLElement;

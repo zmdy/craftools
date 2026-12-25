@@ -15,6 +15,7 @@ export { TextTool }            from './text/TextTool';
 
 // ── Image ─────────────────────────────────────────────────────────────────────
 export { ImageTool }           from './image/ImageTool';
+export { PhotoMaskTool }       from './photomask/PhotoMaskTool';
 
 // ── Shape ─────────────────────────────────────────────────────────────────────
 export { ShapeTool }           from './shape/ShapeTool';

@@ -24,6 +24,12 @@
  */
 
 import { ImageEnhancer, type EnhanceProfile } from './ImageEnhancer.js';
+import {
+  DEFAULT_PHOTO_MASK_META,
+  rasterizePhotoMaskToDataUrl,
+  type PhotoMaskMeta,
+} from './PhotoMaskEngine.js';
+import { findShapeAsset, loadAssetSvgText } from './ShapeAssetLoader.js';
 
 export interface ImageMeta {
   src?: string;
@@ -49,8 +55,49 @@ export class ExportNormalizer {
    */
   static async normalizePage(pageClone: HTMLElement): Promise<void> {
     await this.syncAutoEnhancement(pageClone);
+    await this.normalizePhotoMasks(pageClone);
     await this.normalizeImages(pageClone);
     this.normalizeTexts(pageClone);
+  }
+
+  /**
+   * Bakes PhotoMaskTool ("Foto em Forma") inline SVGs into crisp 2x PNG <img>
+   * tags with the dashed red cut guide stripped, avoiding html2canvas SVG
+   * <clipPath> glitches and guaranteeing print-ready output.
+   */
+  static async normalizePhotoMasks(container: HTMLElement): Promise<void> {
+    const elements = [...container.querySelectorAll<HTMLElement>('craftools-element[data-craftool="photomask"]')];
+    for (const el of elements) {
+      // Remove any dashed preview cut guide immediately as a fallback
+      el.querySelectorAll('.ct-cut-guide').forEach(g => g.remove());
+
+      let meta: PhotoMaskMeta = { ...DEFAULT_PHOTO_MASK_META };
+      const jsMeta = (el as HTMLElement & { _craftoolsMeta?: Partial<PhotoMaskMeta> })._craftoolsMeta;
+      if (jsMeta) {
+        meta = { ...meta, ...jsMeta };
+      } else if (el.dataset.ctState) {
+        try { meta = { ...meta, ...JSON.parse(el.dataset.ctState) }; } catch { /* ignore */ }
+      }
+
+      const w = parseFloat(el.getAttribute('w') || '') || el.offsetWidth || 240;
+      const h = parseFloat(el.getAttribute('h') || '') || el.offsetHeight || 240;
+
+      let assetRawSvg: string | undefined;
+      if (meta.maskSource === 'asset' && meta.assetId) {
+        const asset = findShapeAsset(meta.assetId);
+        if (asset) {
+          try { assetRawSvg = await loadAssetSvgText(asset.url); } catch { /* ignore */ }
+        }
+      }
+
+      const baked = await rasterizePhotoMaskToDataUrl(meta, w, h, assetRawSvg);
+      if (baked) {
+        const contentArea = (el as HTMLElement & { contentArea?: HTMLElement }).contentArea
+          ?? el.querySelector<HTMLElement>('.craftools-el-content')
+          ?? el;
+        contentArea.innerHTML = `<img src="${baked}" data-pm-baked="1" style="display:block;width:100%;height:100%;object-fit:contain;pointer-events:none;">`;
+      }
+    }
   }
 
   /**
@@ -92,7 +139,8 @@ export class ExportNormalizer {
     const images = [...container.querySelectorAll<HTMLImageElement>('img')];
 
     for (const img of images) {
-      // Skip placeholders, missing sources, or micro SVGs
+      // Skip already-baked PhotoMask exports, placeholders, missing sources, or micro SVGs
+      if (img.dataset.pmBaked === '1') continue;
       const src = img.getAttribute('src') || img.src || '';
       if (!src || src.startsWith('data:image/svg+xml')) continue;
 

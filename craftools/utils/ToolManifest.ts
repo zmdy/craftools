@@ -235,6 +235,18 @@ export const TOOL_MANIFEST: readonly ToolManifestItem[] = [
     dataTool: 'imageslicer',
   },
   {
+    key: 'photomask',
+    id: 'pwa-sidebar-photomask',
+    category: 'media',
+    kind: 'element',
+    labelKey: 'editor.photoMask',
+    fallbackLabel: 'Foto em Forma',
+    shortLabel: 'Recorte',
+    icon: 'frame_person',
+    draggable: true,
+    dataTool: 'photomask',
+  },
+  {
     key: 'shape',
     id: 'pwa-sidebar-shape',
     category: 'media',
