@@ -24,6 +24,9 @@ export const Translations: Record<string, TranslationDict> = {
             chooseSize: "Escolha o tamanho",
             availableSizes: "Tamanhos disponíveis para",
             back: "Voltar",
+            customWidth: "Largura",
+            customHeight: "Altura",
+            customUnit: "Unidade",
             welcome: "Bem-vindo ao CrafTools!"
         },
         editor: {
@@ -106,11 +109,15 @@ export const Translations: Record<string, TranslationDict> = {
         },
         mediaTypes: {
             paper: "Artes impressas",
-            paperDesc: "Quero criar artes impressas",
+            paperDesc: "Papelaria, agendas, cartões e impressão",
             screen: "Editor de Fotos",
-            screenDesc: "Quero editar fotos",
+            screenDesc: "Importe, recorte, ajuste cores e aplique filtros",
             socialMedia: "Redes Sociais",
-            socialMediaDesc: "Quero criar artes para redes sociais"
+            socialMediaDesc: "Posts, stories, thumbnails e capas em pixels",
+            stickers: "Adesivos & Corte",
+            stickersDesc: "Cartelas, rótulos e molduras com SVG de corte",
+            custom: "Personalizado",
+            customDesc: "Defina largura, altura e unidade (mm, px ou cm)"
         },
         common: {
             confirm: "Confirmar",
@@ -201,18 +208,60 @@ export const Translations: Record<string, TranslationDict> = {
         sizes: {
             paper: {
                 a4: "A4",
-                a4Desc: "Indicado para Papel timbrado, agendas, certificados",
+                a4Desc: "Papel timbrado, agendas e certificados",
                 a4Landscape: "A4 Horizontal",
-                a4LandscapeDesc: "Indicado para Papel timbrado, agendas, certificados",
-                a6: "A6",
-                a6Desc: "Indicado para impressão de fotos",
+                a4LandscapeDesc: "Planners de mesa e certificados horizontais",
                 a5: "A5",
-                a5Desc: "Cartazes, convites grandes, materiais dobrados",
+                a5Desc: "Blocos, cadernos e convites",
+                a6: "A6",
+                a6Desc: "Postais, flyers e fotos",
                 a3: "A3",
-                a3Desc: "Cartazes, convites grandes, materiais dobrados"
+                a3Desc: "Cartazes e calendários grandes",
+                photo10x15: "Foto 10×15",
+                photo10x15Desc: "Revelação padrão de fotos",
+                businessCard: "Cartão de Visita",
+                businessCardDesc: "Cartão comercial padrão"
             },
-            screen: { freeform: "*", freeformDesc: "Importe sua foto e comece a editar!" },
-            socialMedia: { instagramSquare: "Instagram - Quadrado", instagramSquareDesc: "Vamos começar!" }
+            screen: {
+                openPhoto: "Abrir foto",
+                openPhotoDesc: "Importe uma foto no tamanho real e comece a editar",
+                photoMask: "Foto em Forma",
+                photoMaskDesc: "Recorte em coração, estrela, selo ou quebra-cabeça",
+                photoSquare: "Quadrado 1:1",
+                photoSquareDesc: "Tela quadrada para edição e colagens",
+                photoPortrait: "Retrato 4:5",
+                photoPortraitDesc: "Proporção vertical para retratos",
+                photoLandscape: "Paisagem 16:9",
+                photoLandscapeDesc: "Tela widescreen para fundos e capas"
+            },
+            socialMedia: {
+                instagramSquare: "Instagram Quadrado",
+                instagramSquareDesc: "Feed clássico 1:1",
+                instagramPortrait: "Instagram Retrato",
+                instagramPortraitDesc: "Feed vertical 4:5",
+                storyReels: "Story / Reels",
+                storyReelsDesc: "Instagram, TikTok e Status (9:16)",
+                youtubeThumb: "YouTube Thumbnail",
+                youtubeThumbDesc: "Capa de vídeo 16:9",
+                facebookPost: "Facebook / LinkedIn",
+                facebookPostDesc: "Post e link compartilhado",
+                socialBanner: "Banner / Capa",
+                socialBannerDesc: "Cabeçalho horizontal 3:1"
+            },
+            stickers: {
+                sheetA4: "Cartela A4",
+                sheetA4Desc: "Folha inteira para plotter de corte",
+                sheetA5: "Cartela A5",
+                sheetA5Desc: "Meia folha compacta para adesivos",
+                stickerSq: "Adesivo 8×8 cm",
+                stickerSqDesc: "Unidade individual ou tag",
+                stickerMask: "Foto em Forma",
+                stickerMaskDesc: "Imã ou recorte personalizado em mm"
+            },
+            custom: {
+                customSize: "Tamanho personalizado",
+                customSizeDesc: "Defina largura, altura e unidade"
+            }
         }
     },
     "en": {
@@ -232,6 +281,9 @@ export const Translations: Record<string, TranslationDict> = {
             chooseSize: "Choose size",
             availableSizes: "Available sizes for",
             back: "Back",
+            customWidth: "Width",
+            customHeight: "Height",
+            customUnit: "Unit",
             welcome: "Welcome to CrafTools!"
         },
         editor: {
@@ -313,12 +365,16 @@ export const Translations: Record<string, TranslationDict> = {
             fieldNotesPlaceholder: "Notes, credits, additional info..."
         },
         mediaTypes: {
-            paper: "Printed Arts",
-            paperDesc: "I want to create printed arts",
+            paper: "Print & Stationery",
+            paperDesc: "Planners, cards, notebooks and print",
             screen: "Photo Editor",
-            screenDesc: "I want to edit photos",
+            screenDesc: "Import, mask, adjust colors and apply filters",
             socialMedia: "Social Media",
-            socialMediaDesc: "I want to create social media arts"
+            socialMediaDesc: "Posts, stories, thumbnails and banners in px",
+            stickers: "Stickers & Cut",
+            stickersDesc: "Sticker sheets, tags and cut SVG shapes",
+            custom: "Custom Size",
+            customDesc: "Set width, height and unit (mm, px or cm)"
         },
         common: {
             confirm: "Confirm",
@@ -408,14 +464,38 @@ export const Translations: Record<string, TranslationDict> = {
         },
         sizes: {
             paper: {
-                a4: "A4", a4Desc: "Great for letterhead, planners, certificates",
-                a4Landscape: "A4 Landscape", a4LandscapeDesc: "Great for letterhead, planners, certificates",
-                a6: "A6", a6Desc: "Great for printing photos",
-                a5: "A5", a5Desc: "Posters, large invitations, folded materials",
-                a3: "A3", a3Desc: "Posters, large invitations, folded materials"
+                a4: "A4", a4Desc: "Letterhead, planners and certificates",
+                a4Landscape: "A4 Landscape", a4LandscapeDesc: "Desk planners and horizontal certificates",
+                a5: "A5", a5Desc: "Notepads, notebooks and invitations",
+                a6: "A6", a6Desc: "Postcards, flyers and photo prints",
+                a3: "A3", a3Desc: "Posters and large calendars",
+                photo10x15: "Photo 10×15", photo10x15Desc: "Standard photo print",
+                businessCard: "Business Card", businessCardDesc: "Standard commercial card"
             },
-            screen: { freeform: "*", freeformDesc: "Import your photo and start editing!" },
-            socialMedia: { instagramSquare: "Instagram - Square", instagramSquareDesc: "Let's get started!" }
+            screen: {
+                openPhoto: "Open photo", openPhotoDesc: "Import a photo at its natural aspect ratio",
+                photoMask: "Shape Photo", photoMaskDesc: "Heart, star, seal or puzzle cutout",
+                photoSquare: "Square 1:1", photoSquareDesc: "Square canvas for editing and collages",
+                photoPortrait: "Portrait 4:5", photoPortraitDesc: "Vertical portrait framing",
+                photoLandscape: "Landscape 16:9", photoLandscapeDesc: "Widescreen canvas for backgrounds"
+            },
+            socialMedia: {
+                instagramSquare: "Instagram Square", instagramSquareDesc: "Classic 1:1 feed post",
+                instagramPortrait: "Instagram Portrait", instagramPortraitDesc: "Vertical 4:5 feed post",
+                storyReels: "Story / Reels", storyReelsDesc: "Instagram, TikTok and Status (9:16)",
+                youtubeThumb: "YouTube Thumbnail", youtubeThumbDesc: "16:9 video cover",
+                facebookPost: "Facebook / LinkedIn", facebookPostDesc: "Shared post and link card",
+                socialBanner: "Banner / Header", socialBannerDesc: "3:1 horizontal header"
+            },
+            stickers: {
+                sheetA4: "A4 Sheet", sheetA4Desc: "Full sticker sheet for cutting plotters",
+                sheetA5: "A5 Sheet", sheetA5Desc: "Compact half sheet for stickers",
+                stickerSq: "Sticker 8×8 cm", stickerSqDesc: "Single sticker or tag",
+                stickerMask: "Shape Photo", stickerMaskDesc: "Magnet or custom cut shape in mm"
+            },
+            custom: {
+                customSize: "Custom size", customSizeDesc: "Choose width, height and unit"
+            }
         }
     },
     "es": {
@@ -435,6 +515,9 @@ export const Translations: Record<string, TranslationDict> = {
             chooseSize: "Elige el tamaño",
             availableSizes: "Tamaños disponibles para",
             back: "Volver",
+            customWidth: "Ancho",
+            customHeight: "Alto",
+            customUnit: "Unidad",
             welcome: "¡Bienvenido a CrafTools!"
         },
         editor: {
@@ -517,11 +600,15 @@ export const Translations: Record<string, TranslationDict> = {
         },
         mediaTypes: {
             paper: "Artes impresas",
-            paperDesc: "Quiero crear artes impresas",
+            paperDesc: "Papelería, agendas, tarjetas e impresión",
             screen: "Editor de Fotos",
-            screenDesc: "Quiero editar fotos",
+            screenDesc: "Importa, recorta, ajusta colores y aplica filtros",
             socialMedia: "Redes Sociales",
-            socialMediaDesc: "Quiero crear artes para redes sociales"
+            socialMediaDesc: "Posts, stories, miniaturas y portadas en píxeles",
+            stickers: "Adhesivos y Corte",
+            stickersDesc: "Planchas, etiquetas y marcos con SVG de corte",
+            custom: "Personalizado",
+            customDesc: "Define ancho, alto y unidad (mm, px o cm)"
         },
         common: {
             confirm: "Confirmar",
@@ -611,14 +698,38 @@ export const Translations: Record<string, TranslationDict> = {
         },
         sizes: {
             paper: {
-                a4: "A4", a4Desc: "Ideal para papel timbrado, agendas, certificados",
-                a4Landscape: "A4 Horizontal", a4LandscapeDesc: "Ideal para papel timbrado, agendas, certificados",
-                a6: "A6", a6Desc: "Ideal para impresión de fotos",
-                a5: "A5", a5Desc: "Carteles, invitaciones grandes, materiales plegados",
-                a3: "A3", a3Desc: "Carteles, invitaciones grandes, materiales plegados"
+                a4: "A4", a4Desc: "Papel timbrado, agendas y certificados",
+                a4Landscape: "A4 Horizontal", a4LandscapeDesc: "Planners de mesa y certificados horizontales",
+                a5: "A5", a5Desc: "Bloques, cuadernos e invitaciones",
+                a6: "A6", a6Desc: "Postales, flyers y fotos",
+                a3: "A3", a3Desc: "Carteles y calendarios grandes",
+                photo10x15: "Foto 10×15", photo10x15Desc: "Revelado estándar de fotos",
+                businessCard: "Tarjeta de Visita", businessCardDesc: "Tarjeta comercial estándar"
             },
-            screen: { freeform: "*", freeformDesc: "¡Importa tu foto y empieza a editar!" },
-            socialMedia: { instagramSquare: "Instagram - Cuadrado", instagramSquareDesc: "¡Vamos a empezar!" }
+            screen: {
+                openPhoto: "Abrir foto", openPhotoDesc: "Importa una foto en tamaño real y empieza a editar",
+                photoMask: "Foto en Forma", photoMaskDesc: "Recorte en corazón, estrella, sello o rompecabezas",
+                photoSquare: "Cuadrado 1:1", photoSquareDesc: "Lienzo cuadrado para edición y collages",
+                photoPortrait: "Retrato 4:5", photoPortraitDesc: "Proporción vertical para retratos",
+                photoLandscape: "Paisaje 16:9", photoLandscapeDesc: "Lienzo panorámico para fondos y portadas"
+            },
+            socialMedia: {
+                instagramSquare: "Instagram Cuadrado", instagramSquareDesc: "Feed clásico 1:1",
+                instagramPortrait: "Instagram Retrato", instagramPortraitDesc: "Feed vertical 4:5",
+                storyReels: "Story / Reels", storyReelsDesc: "Instagram, TikTok y Estado (9:16)",
+                youtubeThumb: "YouTube Thumbnail", youtubeThumbDesc: "Portada de video 16:9",
+                facebookPost: "Facebook / LinkedIn", facebookPostDesc: "Post y enlace compartido",
+                socialBanner: "Banner / Portada", socialBannerDesc: "Encabezado horizontal 3:1"
+            },
+            stickers: {
+                sheetA4: "Plancha A4", sheetA4Desc: "Hoja completa para plotter de corte",
+                sheetA5: "Plancha A5", sheetA5Desc: "Media hoja compacta para adhesivos",
+                stickerSq: "Adhesivo 8×8 cm", stickerSqDesc: "Unidad individual o etiqueta",
+                stickerMask: "Foto en Forma", stickerMaskDesc: "Imán o recorte personalizado en mm"
+            },
+            custom: {
+                customSize: "Tamaño personalizado", customSizeDesc: "Define ancho, alto y unidad"
+            }
         }
     }
 };

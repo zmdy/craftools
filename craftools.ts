@@ -127,8 +127,10 @@ export class Craftools {
     this.wrapper.addEventListener('craftools-start', (e: Event) => {
       const detail = (e as CustomEvent).detail as {
         media?: { sizes: Array<{ name: string; size: string; sizeUnit: string }> };
-        size?: unknown;
+        size?: { size?: string; sizeUnit?: string; key?: string };
         sampleBlob?: Blob;
+        initialPhoto?: { dataUrl: string; width: number; height: number; fileName?: string };
+        initialTool?: 'photomask';
       };
       this.activeMedia = detail.media;
       this.activeSize  = detail.size as any;
@@ -151,13 +153,15 @@ export class Craftools {
         // project, so the "Informações do projeto" tab (ProjectInfoTool.ts)
         // should start blank rather than carrying over whatever a
         // previously-open project/sample had left in ProjectMetaStore.
-        // Dynamic import: ProjectMetaStore itself is lightweight, but
-        // keeping every non-essential module out of this file's static
-        // import graph matches the existing pattern here (see
-        // _loadSampleProject()'s own dynamic ProjectSerializer import).
         import('./craftools/utils/ProjectMetaStore.js').then(({ ProjectMetaStore }) => {
           ProjectMetaStore.reset();
         });
+
+        if (detail.initialPhoto) {
+          this._insertInitialPhoto(detail.initialPhoto);
+        } else if (detail.initialTool === 'photomask') {
+          this._insertInitialPhotoMask();
+        }
       }
     });
 
@@ -237,6 +241,80 @@ export class Craftools {
    * no defined size, and (being effectively 0×0) also swallows clicks
    * meant to open Page Settings/the page-nav footer strip.
    */
+  private _insertInitialPhoto(photo: { dataUrl: string; width: number; height: number; fileName?: string }): void {
+    setTimeout(async () => {
+      const page = document.querySelector<HTMLElement>('#main-page');
+      const pagesWrapper = document.querySelector<HTMLElement>('#pages-wrapper');
+      if (!page || !pagesWrapper) return;
+      try {
+        const { ImageTool } = await import('./craftools/tools/image/ImageTool.js');
+        const el = ImageTool.createElement('image') as HTMLElement & {
+          _craftoolsMeta?: Record<string, unknown>;
+          select?: () => void;
+        };
+        el.setAttribute('x', '0');
+        el.setAttribute('y', '0');
+        el.setAttribute('w', String(photo.width));
+        el.setAttribute('h', String(photo.height));
+        el.style.left = '0px';
+        el.style.top = '0px';
+        el.style.width = `${photo.width}px`;
+        el.style.height = `${photo.height}px`;
+        el.style.position = 'absolute';
+        el.style.display = 'block';
+        if (el._craftoolsMeta) {
+          el._craftoolsMeta.src = photo.dataUrl;
+          el._craftoolsMeta.originalSrc = photo.dataUrl;
+          el._craftoolsMeta.objectFit = 'contain';
+        }
+        const img = el.querySelector('img');
+        if (img) {
+          img.src = photo.dataUrl;
+          img.style.objectFit = 'contain';
+        }
+        page.appendChild(el);
+        HistoryManager.snapshot(pagesWrapper);
+        requestAnimationFrame(() => el.select?.());
+      } catch (err) {
+        console.error('[Craftools] Failed to insert initial photo:', err);
+      }
+    }, 60);
+  }
+
+  private _insertInitialPhotoMask(): void {
+    setTimeout(async () => {
+      const page = document.querySelector<HTMLElement>('#main-page');
+      const pagesWrapper = document.querySelector<HTMLElement>('#pages-wrapper');
+      if (!page || !pagesWrapper) return;
+      try {
+        const { PhotoMaskTool } = await import('./craftools/tools/photomask/PhotoMaskTool.js');
+        const el = PhotoMaskTool.createElement('photomask') as HTMLElement & {
+          select?: () => void;
+        };
+        const pw = page.offsetWidth || 400;
+        const ph = page.offsetHeight || 400;
+        const side = Math.round(Math.min(pw, ph) * 0.68);
+        const x = Math.round((pw - side) / 2);
+        const y = Math.round((ph - side) / 2);
+        el.setAttribute('x', String(x));
+        el.setAttribute('y', String(y));
+        el.setAttribute('w', String(side));
+        el.setAttribute('h', String(side));
+        el.style.left = `${x}px`;
+        el.style.top = `${y}px`;
+        el.style.width = `${side}px`;
+        el.style.height = `${side}px`;
+        el.style.position = 'absolute';
+        el.style.display = 'block';
+        page.appendChild(el);
+        HistoryManager.snapshot(pagesWrapper);
+        requestAnimationFrame(() => el.select?.());
+      } catch (err) {
+        console.error('[Craftools] Failed to insert initial photo mask:', err);
+      }
+    }, 60);
+  }
+
   private _loadSampleProject(blob: Blob): void {
     const overlay = this._showSampleLoadingOverlay();
 

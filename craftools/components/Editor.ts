@@ -321,7 +321,7 @@ export class Craftools_Editor extends HTMLElement {
         <div class="craftools-sidebar-overlay" id="sidebar-overlay"></div>
         <main class="craftools-canvas" id="canvas-area">
           <div class="craftools-pages" id="pages-wrapper">
-            <section class="craftools-page" style="width: ${dimWidth}; min-height: ${dimHeight}; background: white;" id="main-page">
+            <section class="craftools-page" style="width: ${dimWidth}; min-height: ${dimHeight}; ${activeSizeConfig?.sizeUnit === 'px' ? `height: ${dimHeight}; ` : ''}background: white;" id="main-page">
               <div style="display: flex; align-items: center; justify-content: center; height: 100%; color: var(--text-muted); font-size: 14px;"></div>
             </section>
           </div>
@@ -1476,6 +1476,22 @@ export class Craftools_Editor extends HTMLElement {
     (this.querySelector('#zoom-in-btn')  as HTMLButtonElement).addEventListener('click', () => { if (zoomLevel < 3.0) { zoomLevel += 0.1; updateZoom(); } });
     (this.querySelector('#zoom-out-btn') as HTMLButtonElement).addEventListener('click', () => { if (zoomLevel > 0.2) { zoomLevel -= 0.1; updateZoom(); } });
     (this.querySelector('#zoom-reset-btn') as HTMLButtonElement).addEventListener('click', () => { zoomLevel = 1.0; updateZoom(); });
+
+    // Auto-fit large pages (e.g. 1080x1920 Stories, 1920x1080 photos) so the
+    // canvas opens fully visible instead of clipped at 100%.
+    requestAnimationFrame(() => {
+      const page = this.querySelector<HTMLElement>('#main-page');
+      const canvasArea = this.querySelector<HTMLElement>('#canvas-area');
+      if (!page || !canvasArea) return;
+      const pw = page.offsetWidth;
+      const ph = page.offsetHeight;
+      const cw = canvasArea.clientWidth - 64;
+      const ch = canvasArea.clientHeight - 88;
+      if (pw > 0 && ph > 0 && cw > 0 && ch > 0 && (pw > cw || ph > ch)) {
+        zoomLevel = Math.max(0.25, Math.min(1.0, Math.floor(Math.min(cw / pw, ch / ph) * 20) / 20));
+        updateZoom();
+      }
+    });
 
     // ── Pinch-to-zoom (mobile) ──────────────────────────────────────────────
     const canvas = this.querySelector('#canvas-area')!;
