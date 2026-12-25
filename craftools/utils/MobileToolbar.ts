@@ -78,6 +78,10 @@ export class MobileToolbar {
    * comment for why this matters on desktop).
    */
   static _savedFooterChildren: HTMLElement[] | null = null;
+  static _overflowMenu:        HTMLElement | null   = null;
+  static _overflowOutsideFn:   ((e: MouseEvent) => void) | null = null;
+  static _overflowKeyFn:       ((e: KeyboardEvent) => void) | null = null;
+  static _sectionSyncBound:    boolean = false;
 
   // ─── Entry point ────────────────────────────────────────────────────────────
 
@@ -255,9 +259,9 @@ export class MobileToolbar {
 
   /**
    * Desktop footer shortcut mode (`AppSettings.footerMode === 'panelShortcuts'`).
-   * Swaps the desktop footer buttons for one icon+label shortcut button per
-   * schema section of the selected element, reattaching the exact same saved
-   * drag-and-drop nodes when deselected or switched back to 'tools'.
+   * Swaps the desktop footer buttons for `footer-nav-btn` shortcuts matching the
+   * original footer's styling. Caps visible items at 7 (6 + "Mais" popover when
+   * more sections exist) so the footer never overflows horizontally.
    */
   static showDesktopElementShortcuts(element: CraftoolsEl, toolType: string): void {
     if (this.isMobile() || !this._footer) return;
@@ -278,15 +282,25 @@ export class MobileToolbar {
       return;
     }
 
+    this._closeDesktopOverflowMenu();
+    if (!this._sectionSyncBound) {
+      this._sectionSyncBound = true;
+      document.addEventListener('craftools-active-section-change', (ev: Event) => {
+        const detail = (ev as CustomEvent<{ element: HTMLElement; section: string }>).detail;
+        if (!detail || this._activeType !== 'desktop-shortcuts' || detail.element !== this._activeElement) return;
+        this._syncDesktopShortcutActive(detail.section);
+      });
+    }
+
     // Preserve the original footer DOM nodes (listeners survive detach/reattach).
     if (!this._savedFooterChildren) {
       this._savedFooterChildren = Array.from(this._footer.children) as HTMLElement[];
     }
     this._footer.classList.remove('ct-page-strip-active');
     this._footer.classList.add('ct-footer-shortcuts-active');
-    this._footer.style.setProperty('justify-content', 'flex-start', 'important');
-    this._footer.style.setProperty('overflow-x', 'auto', 'important');
-    this._footer.style.setProperty('gap', '4px', 'important');
+    this._footer.style.removeProperty('justify-content');
+    this._footer.style.removeProperty('overflow-x');
+    this._footer.style.removeProperty('gap');
 
     this._activeElement = element;
     this._activeType    = 'desktop-shortcuts';
@@ -298,57 +312,175 @@ export class MobileToolbar {
       PropertyRenderer.setActiveSection(element, activeKey);
     }
 
-    this._footer.innerHTML = '';
-    const buttons: HTMLButtonElement[] = [];
+    const MAX_SLOTS = 7;
+    const hasOverflow = sections.length > MAX_SLOTS;
+    const visibleSections = hasOverflow ? sections.slice(0, MAX_SLOTS - 1) : sections;
+    const overflowSections = hasOverflow ? sections.slice(MAX_SLOTS - 1) : [];
 
-    sections.forEach((sec: { section: string; i18nKey?: string; icon: string }) => {
+    this._footer.innerHTML = '';
+    const items: HTMLLIElement[] = [];
+    let moreLi: HTMLLIElement | null = null;
+
+    const activateSection = (sec: { section: string; i18nKey?: string; icon: string }, targetLi: HTMLLIElement | null) => {
+      PropertyRenderer.setActiveSection(element, sec.section);
+      items.forEach(li => li.classList.toggle('active', li === targetLi));
+      if (moreLi && targetLi === moreLi) moreLi.classList.add('active');
+      document.dispatchEvent(new CustomEvent('craftools-active-section-change', {
+        detail: { element, section: sec.section },
+      }));
+
+      const panelBody = PanelShell.getBody();
+      if (panelBody) {
+        if (AppSettings.get('ctxBarPanelMode') === 'panelShortcuts') {
+          ToolClass.renderPropertiesPanel(panelBody, element);
+        } else {
+          if (!panelBody.children.length || panelBody._ctRenderedElement !== element) {
+            ToolClass.renderPropertiesPanel(panelBody, element);
+          }
+          const targetId = PropertyRenderer.sectionId(sec.section);
+          const acc = panelBody.querySelector<HTMLElement>(`[data-ct-section="${targetId}"]`);
+          if (acc) {
+            if (!AppSettings.get('allowMultipleAccordions')) {
+              panelBody.querySelectorAll<HTMLElement>('.ct-accordion.open').forEach(other => {
+                if (other !== acc) other.classList.remove('open');
+              });
+            }
+            acc.classList.add('open');
+            acc.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+          }
+        }
+      }
+      PanelShell.open({ mobileModal: false });
+    };
+
+    visibleSections.forEach((sec: { section: string; i18nKey?: string; icon: string }) => {
       const title = tr(sec.i18nKey, sec.section);
       const li = document.createElement('li');
-      li.className = 'mobile-toolbar-item ct-footer-shortcut-item';
+      li.dataset.ctSectionKey = sec.section;
+      if (sec.section === activeKey) li.classList.add('active');
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = 'mobile-toolbar-btn ct-footer-shortcut-btn' + (sec.section === activeKey ? ' active' : '');
+      btn.className = 'footer-nav-btn';
       btn.title = title;
       btn.innerHTML = `
         <span class="material-symbols-outlined">${sec.icon}</span>
-        <span class="mobile-toolbar-label">${title}</span>
+        <span>${title}</span>
       `;
       btn.addEventListener('click', () => {
-        PropertyRenderer.setActiveSection(element, sec.section);
-        buttons.forEach(b => b.classList.toggle('active', b === btn));
-
-        const panelBody = PanelShell.getBody();
-        if (panelBody) {
-          if (AppSettings.get('ctxBarPanelMode') === 'panelShortcuts') {
-            ToolClass.renderPropertiesPanel(panelBody, element);
-          } else {
-            // Ensure full panel is rendered, then expand & scroll to the matching accordion
-            if (!panelBody.children.length || panelBody._ctRenderedElement !== element) {
-              ToolClass.renderPropertiesPanel(panelBody, element);
-            }
-            const targetId = PropertyRenderer.sectionId(sec.section);
-            const acc = panelBody.querySelector<HTMLElement>(`[data-ct-section="${targetId}"]`);
-            if (acc) {
-              if (!AppSettings.get('allowMultipleAccordions')) {
-                panelBody.querySelectorAll<HTMLElement>('.ct-accordion.open').forEach(other => {
-                  if (other !== acc) other.classList.remove('open');
-                });
-              }
-              acc.classList.add('open');
-              acc.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-            }
-          }
-        }
-        PanelShell.open({ mobileModal: false });
+        this._closeDesktopOverflowMenu();
+        activateSection(sec, li);
       });
-      buttons.push(btn);
+      items.push(li);
       li.appendChild(btn);
       this._footer!.appendChild(li);
     });
+
+    if (hasOverflow) {
+      const moreLabel = I18n.t('common.more') || 'Mais';
+      const li = document.createElement('li');
+      li.dataset.ctOverflow = 'true';
+      moreLi = li;
+      if (overflowSections.some((s: { section: string }) => s.section === activeKey)) {
+        li.classList.add('active');
+      }
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'footer-nav-btn';
+      btn.title = moreLabel;
+      btn.innerHTML = `
+        <span class="material-symbols-outlined">more_horiz</span>
+        <span>${moreLabel}</span>
+      `;
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (this._overflowMenu) {
+          this._closeDesktopOverflowMenu();
+          return;
+        }
+        const menu = document.createElement('div');
+        menu.className = 'ct-footer-overflow-menu';
+        const curKey = PropertyRenderer.getActiveSection(element);
+        overflowSections.forEach((sec: { section: string; i18nKey?: string; icon: string }) => {
+          const title = tr(sec.i18nKey, sec.section);
+          const item = document.createElement('button');
+          item.type = 'button';
+          item.dataset.ctSectionKey = sec.section;
+          item.className = 'ct-footer-overflow-item' + (sec.section === curKey ? ' active' : '');
+          item.innerHTML = `
+            <span class="material-symbols-outlined">${sec.icon}</span>
+            <span>${title}</span>
+          `;
+          item.addEventListener('click', () => {
+            this._closeDesktopOverflowMenu();
+            activateSection(sec, moreLi);
+          });
+          menu.appendChild(item);
+        });
+        document.body.appendChild(menu);
+        const rect = btn.getBoundingClientRect();
+        const menuRect = menu.getBoundingClientRect();
+        const left = Math.min(
+          Math.max(8, rect.left + rect.width / 2 - menuRect.width / 2),
+          window.innerWidth - menuRect.width - 8
+        );
+        menu.style.left = `${Math.round(left)}px`;
+        menu.style.bottom = `${Math.round(window.innerHeight - rect.top + 10)}px`;
+        this._overflowMenu = menu;
+
+        this._overflowOutsideFn = (ev: MouseEvent) => {
+          if (!menu.contains(ev.target as Node) && !btn.contains(ev.target as Node)) {
+            this._closeDesktopOverflowMenu();
+          }
+        };
+        this._overflowKeyFn = (ev: KeyboardEvent) => {
+          if (ev.key === 'Escape') this._closeDesktopOverflowMenu();
+        };
+        document.addEventListener('mousedown', this._overflowOutsideFn);
+        document.addEventListener('keydown', this._overflowKeyFn);
+      });
+      items.push(li);
+      li.appendChild(btn);
+      this._footer.appendChild(li);
+    }
+  }
+
+  static _syncDesktopShortcutActive(sectionKey: string): void {
+    if (!this._footer) return;
+    let matchedVisible = false;
+    this._footer.querySelectorAll<HTMLLIElement>('li[data-ct-section-key]').forEach(li => {
+      const isMatch = li.dataset.ctSectionKey === sectionKey;
+      if (isMatch) matchedVisible = true;
+      li.classList.toggle('active', isMatch);
+    });
+    const moreLi = this._footer.querySelector<HTMLLIElement>('li[data-ct-overflow="true"]');
+    if (moreLi) {
+      moreLi.classList.toggle('active', !matchedVisible);
+    }
+    if (this._overflowMenu) {
+      this._overflowMenu.querySelectorAll<HTMLButtonElement>('button[data-ct-section-key]').forEach(item => {
+        item.classList.toggle('active', item.dataset.ctSectionKey === sectionKey);
+      });
+    }
+  }
+
+  static _closeDesktopOverflowMenu(): void {
+    if (this._overflowMenu) {
+      this._overflowMenu.remove();
+      this._overflowMenu = null;
+    }
+    if (this._overflowOutsideFn) {
+      document.removeEventListener('mousedown', this._overflowOutsideFn);
+      this._overflowOutsideFn = null;
+    }
+    if (this._overflowKeyFn) {
+      document.removeEventListener('keydown', this._overflowKeyFn);
+      this._overflowKeyFn = null;
+    }
   }
 
   /** Restores the original desktop footer tool buttons from desktop-shortcuts mode. */
   static exitDesktopElementShortcuts(): void {
+    this._closeDesktopOverflowMenu();
     if (this._activeType !== 'desktop-shortcuts') return;
     if (this._footer) {
       this._footer.classList.remove('ct-footer-shortcuts-active');

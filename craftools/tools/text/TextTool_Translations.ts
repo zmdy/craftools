@@ -33,7 +33,7 @@ I18n.addTranslations('textTool', {
         gradientTo: "Cor final",
         gradientAngle: "Ângulo",
 
-        effectsSection: "Efeitos de Texto",
+        effectsSection: "Efeitos",
         effectStyleLabel: "Estilo",
         effectColor: "Cor do efeito",
         effectOffsetX: "Deslocamento horizontal",
@@ -92,7 +92,7 @@ I18n.addTranslations('textTool', {
         gradientTo: "End color",
         gradientAngle: "Angle",
 
-        effectsSection: "Text Effects",
+        effectsSection: "Effects",
         effectStyleLabel: "Style",
         effectColor: "Effect color",
         effectOffsetX: "Horizontal offset",
@@ -151,7 +151,7 @@ I18n.addTranslations('textTool', {
         gradientTo: "Color final",
         gradientAngle: "Ángulo",
 
-        effectsSection: "Efectos de Texto",
+        effectsSection: "Efectos",
         effectStyleLabel: "Estilo",
         effectColor: "Color del efecto",
         effectOffsetX: "Desplazamiento horizontal",

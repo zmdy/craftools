@@ -94,6 +94,16 @@ export class CtxBar {
               this.show(this.activeElement, this._lastOptions);
           }
       });
+
+      // Keep active section highlight synced when the desktop footer (or another
+      // shortcut surface) changes PropertyRenderer's active section.
+      document.addEventListener('craftools-active-section-change', (ev: Event) => {
+          const detail = (ev as CustomEvent<{ element: HTMLElement; section: string }>).detail;
+          if (!detail || detail.element !== this.activeElement) return;
+          this.el.querySelectorAll<HTMLButtonElement>('button[data-ct-section-key]').forEach(btn => {
+              this._setButtonActive(btn, btn.dataset.ctSectionKey === detail.section);
+          });
+      });
   }
 
   createButton(iconName: string, label: string, onClick: () => void, extraClass: string = ''): HTMLButtonElement {
@@ -215,8 +225,12 @@ export class CtxBar {
           const btn = this.createButton(section.icon!, title, () => {
               PropertyRenderer.setActiveSection(element, section.section);
               buttons.forEach(b => this._setButtonActive(b, b === btn));
+              document.dispatchEvent(new CustomEvent('craftools-active-section-change', {
+                  detail: { element, section: section.section },
+              }));
               if (panelBody) ToolClass.renderPropertiesPanel(panelBody, element);
           });
+          btn.dataset.ctSectionKey = section.section;
           this._setButtonActive(btn, section.section === activeKey);
           buttons.push(btn);
       });

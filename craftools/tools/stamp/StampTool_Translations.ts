@@ -3,7 +3,7 @@ import { I18n } from "../../settings/Translations.js";
 I18n.addTranslations('stamp', {
     "pt-br": {
         panelTitle:       "Carimbo / Selo",
-        sectionFrame:     "Forma / Selo",
+        sectionFrame:     "Forma",
         changeFrame:      "Trocar forma / selo",
         chooseFrame:      "Escolher forma / selo",
         pickerTitle:      "Escolha a forma do carimbo",
@@ -16,7 +16,7 @@ I18n.addTranslations('stamp', {
         sectionCenter:    "Centro",
         sectionRings:     "Moldura",
         sectionSeparator: "Separadores",
-        sectionStyle:     "Fonte e Cor",
+        sectionStyle:     "Estilo",
         outerText:        "Texto superior",
         innerText:        "Texto inferior",
         showInnerText:    "Mostrar texto inferior",
@@ -42,7 +42,7 @@ I18n.addTranslations('stamp', {
     },
     "en": {
         panelTitle:       "Stamp / Seal",
-        sectionFrame:     "Shape / Badge",
+        sectionFrame:     "Shape",
         changeFrame:      "Change shape / badge",
         chooseFrame:      "Choose shape / badge",
         pickerTitle:      "Choose stamp shape",
@@ -55,7 +55,7 @@ I18n.addTranslations('stamp', {
         sectionCenter:    "Center",
         sectionRings:     "Border rings",
         sectionSeparator: "Separators",
-        sectionStyle:     "Font & Color",
+        sectionStyle:     "Style",
         outerText:        "Top text",
         innerText:        "Bottom text",
         showInnerText:    "Show bottom text",
@@ -81,7 +81,7 @@ I18n.addTranslations('stamp', {
     },
     "es": {
         panelTitle:       "Sello / Timbre",
-        sectionFrame:     "Forma / Sello",
+        sectionFrame:     "Forma",
         changeFrame:      "Cambiar forma / sello",
         chooseFrame:      "Elegir forma / sello",
         pickerTitle:      "Elige la forma del sello",
@@ -94,7 +94,7 @@ I18n.addTranslations('stamp', {
         sectionCenter:    "Centro",
         sectionRings:     "Anillos",
         sectionSeparator: "Separadores",
-        sectionStyle:     "Fuente y Color",
+        sectionStyle:     "Estilo",
         outerText:        "Texto superior",
         innerText:        "Texto inferior",
         showInnerText:    "Mostrar texto inferior",

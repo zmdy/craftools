@@ -1230,42 +1230,71 @@ body.is-setup-mode .ct-split-rail {
     display: flex !important;
     flex-wrap: nowrap !important;
     align-items: center;
-    padding: 0 10px;
-    scrollbar-width: none;
+    justify-content: space-between;
+    overflow: hidden;
+    padding: 0 8px;
 }
-.footer-nav ul.ct-footer-shortcuts-active::-webkit-scrollbar { display: none; }
-.footer-nav ul.ct-footer-shortcuts-active > li.ct-footer-shortcut-item {
-    flex: 0 0 auto !important;
+.footer-nav ul.ct-footer-shortcuts-active > li {
+    flex: 1 1 0;
+    min-width: 0;
+    max-width: 140px;
 }
-.ct-footer-shortcut-btn {
-    display: inline-flex;
+.footer-nav ul.ct-footer-shortcuts-active .footer-nav-btn {
+    cursor: pointer;
+    width: 100%;
+    min-width: 0;
+    padding: 0 4px;
+}
+.footer-nav ul.ct-footer-shortcuts-active .footer-nav-btn span:not(.material-symbols-outlined) {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.footer-nav ul.ct-footer-shortcuts-active > li.active .footer-nav-btn {
+    color: var(--accent, #f97316) !important;
+}
+.ct-footer-overflow-menu {
+    position: fixed;
+    z-index: 1065;
+    min-width: 170px;
+    max-width: 240px;
+    max-height: 60vh;
+    overflow-y: auto;
+    padding: 6px;
+    border-radius: 12px;
+    background: var(--bg-shell, #ffffff);
+    border: 1px solid var(--border-subtle, rgba(0, 0, 0, 0.1));
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.14);
+    display: flex;
     flex-direction: column;
-    align-items: center;
-    justify-content: center;
     gap: 2px;
-    padding: 6px 10px;
-    min-width: 60px;
-    border-radius: 10px;
+}
+.ct-footer-overflow-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    padding: 8px 10px;
     border: none;
+    border-radius: 8px;
     background: transparent;
-    color: var(--text-secondary);
+    color: var(--text-primary, #18181b);
+    font-family: 'DM Sans', sans-serif;
+    font-size: 13px;
+    font-weight: 500;
+    text-align: left;
     cursor: pointer;
     transition: background 0.12s ease, color 0.12s ease;
 }
-.ct-footer-shortcut-btn:hover {
-    background: var(--bg-input);
-    color: var(--text-primary);
+.ct-footer-overflow-item:hover {
+    background: var(--bg-input, #f4f4f5);
 }
-.ct-footer-shortcut-btn.active {
+.ct-footer-overflow-item.active {
     background: var(--accent-subtle, rgba(249, 115, 22, 0.14));
     color: var(--accent, #f97316);
 }
-.ct-footer-shortcut-btn .material-symbols-outlined {
-    font-size: 19px;
-    line-height: 1;
-}
-.ct-footer-shortcut-btn .mobile-toolbar-label {
-    font-size: 10px;
-    font-weight: 600;
-    white-space: nowrap;
+.ct-footer-overflow-item .material-symbols-outlined {
+    font-size: 20px;
+    flex: 0 0 auto;
 }

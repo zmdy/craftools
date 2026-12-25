@@ -4,7 +4,7 @@ I18n.addTranslations('cellPanel', {
     "pt-br": {
         editCell: "Editar Célula",
         editStrip: "Editar Tirinha",
-        bgOverlayHeader: "Fundo & Overlay da Célula",
+        bgOverlayHeader: "Célula",
         tabOverlay: "Overlay",
         removeBg: "Remover Fundo",
         removeOverlay: "Remover Overlay",
@@ -25,7 +25,7 @@ I18n.addTranslations('cellPanel', {
     "en": {
         editCell: "Edit Cell",
         editStrip: "Edit Photo Strip",
-        bgOverlayHeader: "Cell Background & Overlay",
+        bgOverlayHeader: "Cell",
         tabOverlay: "Overlay",
         removeBg: "Remove Background",
         removeOverlay: "Remove Overlay",
@@ -46,7 +46,7 @@ I18n.addTranslations('cellPanel', {
     "es": {
         editCell: "Editar Celda",
         editStrip: "Editar Tira de Fotos",
-        bgOverlayHeader: "Fondo y Overlay de la Celda",
+        bgOverlayHeader: "Celda",
         tabOverlay: "Overlay",
         removeBg: "Quitar Fondo",
         removeOverlay: "Quitar Overlay",

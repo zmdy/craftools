@@ -7,11 +7,11 @@ I18n.addTranslations('letteringTool', {
     "pt-br": {
         panelTitle: "Lettering",
         sectionText: "Texto",
-        sectionPerLetterStyle: "Estilo por letra",
+        sectionPerLetterStyle: "Estilo",
         sectionFonts: "Fontes",
         sectionCurve: "Curva",
         sectionRepeat: "Repetição",
-        sectionBackground: "Fundo por letra",
+        sectionBackground: "Fundo",
 
         fieldText: "Texto",
         splitMode: "Dividir por",
@@ -75,11 +75,11 @@ I18n.addTranslations('letteringTool', {
     "en": {
         panelTitle: "Lettering",
         sectionText: "Text",
-        sectionPerLetterStyle: "Per-letter style",
+        sectionPerLetterStyle: "Style",
         sectionFonts: "Fonts",
         sectionCurve: "Curve",
         sectionRepeat: "Repeat",
-        sectionBackground: "Per-letter background",
+        sectionBackground: "Background",
 
         fieldText: "Text",
         splitMode: "Split by",
@@ -143,11 +143,11 @@ I18n.addTranslations('letteringTool', {
     "es": {
         panelTitle: "Lettering",
         sectionText: "Texto",
-        sectionPerLetterStyle: "Estilo por letra",
+        sectionPerLetterStyle: "Estilo",
         sectionFonts: "Fuentes",
         sectionCurve: "Curva",
         sectionRepeat: "Repetición",
-        sectionBackground: "Fondo por letra",
+        sectionBackground: "Fondo",
 
         fieldText: "Texto",
         splitMode: "Dividir por",

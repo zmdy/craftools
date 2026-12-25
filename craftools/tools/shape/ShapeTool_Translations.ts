@@ -9,7 +9,7 @@ I18n.addTranslations('shapeTool', {
         pickerTitle: "Escolha uma forma",
         changeShape: "Trocar forma",
         sectionShape: "Forma",
-        sectionFillStroke: "Preenchimento e Contorno",
+        sectionFillStroke: "Preenchimento",
         sectionColor: "Cor",
 
         shapeSquare: "Quadrado",
@@ -106,7 +106,7 @@ I18n.addTranslations('shapeTool', {
         pickerTitle: "Choose a shape",
         changeShape: "Change shape",
         sectionShape: "Shape",
-        sectionFillStroke: "Fill & Stroke",
+        sectionFillStroke: "Fill",
         sectionColor: "Color",
 
         shapeSquare: "Square",
@@ -203,7 +203,7 @@ I18n.addTranslations('shapeTool', {
         pickerTitle: "Elige una forma",
         changeShape: "Cambiar forma",
         sectionShape: "Forma",
-        sectionFillStroke: "Relleno y Contorno",
+        sectionFillStroke: "Relleno",
         sectionColor: "Color",
 
         shapeSquare: "Cuadrado",
