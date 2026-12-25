@@ -48,6 +48,7 @@ import { CellPanel } from './CellPanel.js';
 import { GeneratorTool } from '../generator/GeneratorTool.js';
 import { PanelUI } from '../../utils/PanelUI.js';
 import { AppSettings } from '../../utils/AppSettings.js';
+import { SafeStorage } from '../../utils/SafeStorage.js';
 import { AlbumPreviewSVG } from '../../utils/AlbumPreviewSVG.js';
 import { CropMarks, type CropMarksConfig, type CropMarksStyle } from '../../utils/CropMarks.js';
 import { PageGuideLines } from '../../utils/PageGuideLines.js';
@@ -55,6 +56,34 @@ import * as ImageQuality from '../../utils/ImageQuality.js';
 import './AlbumTool_Translations.js';
 
 // ── Utilities ────────────────────────────────────────────────────────────────
+
+const TEMPLATE_USAGE_KEY = 'craftools-album-template-usage';
+const TOP_TEMPLATES_LIMIT = 3;
+
+function readTemplateUsage(): Record<string, number> {
+  try {
+    const raw = SafeStorage.getItem(TEMPLATE_USAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function templateUsageKey(t: AlbumTemplate): string {
+  return String(t.id || t.name || '').trim();
+}
+
+function bumpTemplateUsage(t: AlbumTemplate): void {
+  const key = templateUsageKey(t);
+  if (!key) return;
+  const map = readTemplateUsage();
+  map[key] = (Number(map[key]) || 0) + 1;
+  try {
+    SafeStorage.setItem(TEMPLATE_USAGE_KEY, JSON.stringify(map));
+  } catch { /* ignore storage quota */ }
+}
 
 /** Convert a CSS rgb(...) string to a #rrggbb hex string for color inputs. */
 function _rgbToHex(rgb: string): string {
@@ -170,6 +199,7 @@ export class AlbumTool {
     // ── State ──────────────────────────────────────────────────────────
     let selectedSize: PageSize | null = null;
     let selectedTemplate: AlbumTemplate | null = null;
+    let showAllTemplates = false;
     let selectedMode: 'album' | 'card' = 'album';
     let photos: File[] = [];
     let cardPhoto: File | null = null;
@@ -281,6 +311,9 @@ export class AlbumTool {
       // Templates with empty/missing sizes array are universal (compatible with all page sizes).
       // Only filter by size when the template explicitly declares supported sizes.
       // normalizeTemplate() sanitises API entries that may have numeric/missing fields.
+      // Sort matching templates by per-user usage count (most used first),
+      // keeping catalog order as tie-breaker for fresh users.
+      const usageMap = readTemplateUsage();
       const matchingTemplates = gridSizes
         .filter(t => {
           if (!selectedSize) return false;
@@ -288,7 +321,10 @@ export class AlbumTool {
           if (sizes.length === 0) return true; // universal template
           return sizes.includes(selectedSize.size);
         })
-        .map(normalizeTemplate);
+        .map(normalizeTemplate)
+        .map((t, origIdx) => ({ t, origIdx, count: Number(usageMap[templateUsageKey(t)]) || 0 }))
+        .sort((a, b) => b.count - a.count || a.origIdx - b.origIdx)
+        .map(item => item.t);
 
       const sizeHtml = availableSizes.map((s, idx) =>
         `<button class="craftools-pill size-btn ${selectedSize === s ? 'active' : ''}" data-idx="${idx}">${s.name}</button>`
@@ -383,18 +419,60 @@ export class AlbumTool {
 
       // Show a spinner while gridSizes hasn't arrived from the API/local file yet.
       const isLoadingTemplates = gridSizes.length === 0;
+      const isTemplateMatch = (t: AlbumTemplate): boolean => !!selectedTemplate && (
+        selectedTemplate === t ||
+        (selectedTemplate.id && t.id ? selectedTemplate.id === t.id : selectedTemplate.name === t.name)
+      );
+
+      // Show only the top N most-used templates by default (plus the currently
+      // selected one if it lives beyond the cutoff), plus a "Crie o seu" card
+      // and a "Mostrar mais" toggle button.
+      const visibleEntries: Array<{ t: AlbumTemplate; idx: number }> = [];
+      matchingTemplates.forEach((t, idx) => {
+        if (showAllTemplates || idx < TOP_TEMPLATES_LIMIT || isTemplateMatch(t)) {
+          visibleEntries.push({ t, idx });
+        }
+      });
+      const hiddenCount = matchingTemplates.length - visibleEntries.length;
+
+      const createOwnCardHtml = `
+        <button type="button" id="album-create-own-tpl" style="
+          width:100%; padding:12px; margin-bottom:6px; box-sizing:border-box;
+          display:flex; align-items:center; gap:10px; text-align:left;
+          border-radius:8px; cursor:pointer;
+          background:transparent; border:1.5px dashed var(--accent,#f97316);
+          color:var(--text-primary); transition:all .12s;
+        ">
+          <span style="width:36px; height:36px; border-radius:8px; background:rgba(249,115,22,0.12); color:var(--accent,#f97316); display:flex; align-items:center; justify-content:center; flex-shrink:0;">
+            <span class="material-symbols-outlined" style="font-size:20px;">add_circle</span>
+          </span>
+          <span style="flex:1; min-width:0;">
+            <span style="display:block; font-size:12px; font-weight:700; color:var(--accent,#f97316);">${I18n.t('albumTool.createYourOwn')}</span>
+            <span style="display:block; font-size:10px; color:var(--text-secondary);">${I18n.t('albumTool.createYourOwnDesc')}</span>
+          </span>
+          <span class="material-symbols-outlined" style="font-size:16px; color:var(--text-muted);">chevron_right</span>
+        </button>`;
+
+      const showMoreBtnHtml = matchingTemplates.length > TOP_TEMPLATES_LIMIT
+        ? `<button type="button" id="album-toggle-more-tpls" class="craftools-pill" style="
+            width:100%; justify-content:center; gap:4px; margin-top:2px; font-size:11px; font-weight:600;
+          ">
+            <span class="material-symbols-outlined" style="font-size:15px;">${showAllTemplates ? 'expand_less' : 'expand_more'}</span>
+            ${showAllTemplates
+              ? I18n.t('albumTool.showLessTemplates')
+              : I18n.t('albumTool.showMoreTemplates').replace('{n}', String(Math.max(hiddenCount, 0)))}
+          </button>`
+        : '';
+
       const templateHtml = isLoadingTemplates
         ? `<div style="font-size:12px; color:var(--text-muted); padding:10px 0; display:flex; align-items:center; gap:6px;">
                <span class="material-symbols-outlined" style="font-size:15px;">sync</span>
                Carregando layouts...
            </div>`
         : matchingTemplates.length > 0
-          ? matchingTemplates.map((t, idx) => {
+          ? visibleEntries.map(({ t, idx }) => {
             const slotPreview = buildSlotPreview(t);
-            const isActive = !!selectedTemplate && (
-              selectedTemplate === t ||
-              (selectedTemplate.id && t.id ? selectedTemplate.id === t.id : selectedTemplate.name === t.name)
-            );
+            const isActive = isTemplateMatch(t);
             const rowStyle = isActive
               ? `background:rgba(249,115,22,0.08); border:2px solid var(--accent,#f97316); box-shadow:0 0 0 1px var(--accent,#f97316), 0 2px 8px rgba(249,115,22,0.18);`
               : `background:var(--bg-input,#f4f4f5); border:1px solid var(--border,#e4e4e7);`;
@@ -407,9 +485,12 @@ export class AlbumTool {
 
             const isPromo = t.type === 'promo_kit';
             const isUserTemplate = t._source === 'user';
+            const usageCount = Number(usageMap[templateUsageKey(t)]) || 0;
             const userBadge = isUserTemplate
               ? `<span style="display:inline-block; background:#f97316; color:#fff; font-size:8px; padding:1px 5px; border-radius:8px; font-weight:700; margin-left:4px; vertical-align:middle;">✦ Meu Kit</span>`
-              : '';
+              : (idx === 0 && usageCount > 0
+                ? `<span style="display:inline-block; background:rgba(249,115,22,0.14); color:var(--accent,#f97316); font-size:8px; padding:1px 5px; border-radius:8px; font-weight:700; margin-left:4px; vertical-align:middle;">${I18n.t('albumTool.mostUsedBadge')}</span>`
+                : '');
 
             // Calculate slot preview dimensions for the wrapper
             let wrapW = 72;
@@ -465,8 +546,8 @@ export class AlbumTool {
                               ${buildPagePreview(t)}
                           </div>
                       </div>`;
-          }).join('')
-          : `<div style="font-size: 12px; color: var(--text-muted)">${I18n.t('albumTool.noTemplate')}</div>`;
+          }).join('') + createOwnCardHtml + showMoreBtnHtml
+          : `<div style="font-size: 12px; color: var(--text-muted); margin-bottom: 8px;">${I18n.t('albumTool.noTemplate')}</div>` + createOwnCardHtml;
 
       // Step 4 — specific to each mode
       let step4Html = '';
@@ -784,6 +865,7 @@ export class AlbumTool {
         btn.addEventListener('click', () => {
           selectedSize = availableSizes[Number(btn.getAttribute('data-idx'))];
           selectedTemplate = null;
+          showAllTemplates = false;
           if (selectedSize) {
             const parts = selectedSize.size.split(',');
             pageEl.style.width = parts[0] + selectedSize.sizeUnit;
@@ -963,11 +1045,28 @@ export class AlbumTool {
         });
       }
 
+      // ── Bind: Create custom template ("Crie o seu") ────────────────
+      panelBody.querySelector('#album-create-own-tpl')?.addEventListener('click', () => {
+        const genBtn = document.getElementById('pwa-sidebar-generator');
+        if (genBtn) {
+          genBtn.click();
+        } else {
+          GeneratorTool.setup(editor);
+        }
+      });
+
+      // ── Bind: Toggle "Mostrar mais" / "Mostrar menos" ──────────────
+      panelBody.querySelector('#album-toggle-more-tpls')?.addEventListener('click', () => {
+        showAllTemplates = !showAllTemplates;
+        renderPanel();
+      });
+
       // ── Bind: Generate ─────────────────────────────────────────────
       const generateBtn = panelBody.querySelector<HTMLButtonElement>('#album-generate-btn');
       if (generateBtn) {
         generateBtn.addEventListener('click', () => {
           if (!selectedTemplate || !selectedSize) return;
+          bumpTemplateUsage(selectedTemplate);
           if (selectedMode === 'album') {
             AlbumTool.processAlbum(editor, pageEl, selectedSize, selectedTemplate, photos, smartFit, autoEnhanceAll);
           } else if (cardPhoto) {
